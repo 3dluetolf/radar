@@ -71,6 +71,9 @@ jobs:
       #    je Versuch hoechstens 240 s, 75 s bleiben fuer die Diagnose reserviert
       #  * nach einem Fehlversuch wird die Fehlerart bestimmt; Anmelde-, Pfad- und
       #    Hostschluesselfehler brechen sofort ab
+      #  * Upload-Zielschutz: nur das Ziel aus README.md ist zugelassen; vor jedem
+      #    mirror --delete muss der Server genau diesen Pfad unterhalb des
+      #    Anmeldeverzeichnisses bestaetigen. Aendert sich das Ziel, hier anpassen.
       #  * Hostschluesselpruefung aktiv, sobald die Repository-Variable SFTP_KNOWN_HOSTS
       #    gesetzt ist (Zeile im known_hosts-Format, Port beachten: [host]:2121 ssh-...)
       - name: Per SFTP auf METAhost laden
@@ -83,6 +86,11 @@ jobs:
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
           SFTP_PORT:      ${{ secrets.SFTP_PORT }}     # optional; leer -> 2121 (METANET-Standard)
         run: |
+          # Zielschutz 1: fester Wert, geprueft vor jeder Verbindung. Wert nie ausgeben.
+          ZIEL="eigermaker.ch/radar"
+          if [ "$FTP_SERVER_DIR" != "$ZIEL" ] && [ "$FTP_SERVER_DIR" != "$ZIEL/" ]; then
+            echo "::error::FTP_SERVER_DIR ist leer oder nicht das zugelassene Radar-Ziel - kein Upload"; exit 1
+          fi
           export SSHPASS="$FTP_PASSWORD"
           PORT="${SFTP_PORT:-2121}"          # METANET/Plesk: SFTP laeuft auf Port 2121
           if [ -n "$SFTP_KNOWN_HOSTS" ]; then
@@ -101,7 +109,7 @@ jobs:
                 set net:reconnect-interval-base 5; set net:reconnect-interval-multiplier 1; \
                 set mirror:parallel-transfer-count 1; \
                 open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" -p $PORT sftp://$FTP_SERVER; \
-                cd \"$FTP_SERVER_DIR\"; \
+                cd \"@ZIEL@\"; \
                 echo '--- Uebertrage geaenderte Dateien:'; \
                 mirror -R -v --ignore-time --delete ./site/ .; \
                 put ./site/frames.json; \
@@ -140,11 +148,32 @@ jobs:
             echo "Diagnose: Anmeldung und Zielpfad in Ordnung - Fehler bei der Uebertragung"
           }
 
+          # Zielschutz 2: Der Server nennt Anmelde- und Zielverzeichnis (Links aufgeloest).
+          # Rueckgabe 0 = bestaetigt (ZIEL_KANON), 1 = keine Antwort, 2 = falsches Ziel
+          ziel_pruefen() {
+            local out rc=0 start ist
+            ZIEL_KANON=""
+            out=$(printf 'pwd\ncd "%s"\npwd\n' "$ZIEL" | LC_ALL=C begrenzt 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
+                    -oConnectTimeout=20 -oUser="$FTP_USERNAME" -P "$PORT" "$FTP_SERVER" 2>/dev/null) || rc=$?
+            if [ "$rc" -ne 0 ] || [ "$(grep -c '^Remote working directory: ' <<<"$out")" -ne 2 ]; then return 1; fi
+            start=$(sed -n 's/^Remote working directory: //p' <<<"$out" | sed -n 1p)
+            ist=$(sed -n 's/^Remote working directory: //p' <<<"$out" | sed -n 2p)
+            if [ "$ist" != "${start%/}/$ZIEL" ] || ! [[ "$ist" =~ ^/[A-Za-z0-9._/-]+$ ]]; then return 2; fi
+            ZIEL_KANON=$ist
+          }
+
           n=1
           while :; do
-            LIMIT=$(( $(rest) - 75 )); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
-            rc=0
-            timeout --kill-after=5 "$LIMIT" lftp -e "$CMDS" || rc=$?
+            z=0; ziel_pruefen || z=$?
+            if [ "$z" -eq 2 ]; then
+              echo "::error::Zielverzeichnis nicht bestaetigt - kein Upload, nichts geloescht"; exit 1
+            fi
+            rc=1
+            if [ "$z" -eq 0 ]; then
+              LIMIT=$(( $(rest) - 75 )); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
+              rc=0
+              timeout --kill-after=5 "$LIMIT" lftp -e "${CMDS//@ZIEL@/$ZIEL_KANON}" || rc=$?
+            fi
             if [ "$rc" -eq 0 ]; then break; fi
             if [ "$rc" -eq 124 ]; then echo "SFTP-Versuch $n nach $LIMIT s abgebrochen (Zeitlimit)"; fi
             if ! diagnose; then
@@ -153,11 +182,14 @@ jobs:
             if [ "$n" -ge 6 ]; then
               echo "::error::SFTP nach $n Versuchen fehlgeschlagen"; exit 1
             fi
-            # 20 s Pause + mindestens 30 s Versuch + 75 s Diagnosereserve
-            if [ "$(rest)" -lt 125 ]; then
+            # ohne Antwort bei der Zielpruefung laenger warten, damit kurze Ausfaelle
+            # ueberbrueckt werden (frueher wiederholte lftp selbst)
+            PAUSE=20; if [ "$z" -eq 1 ]; then PAUSE=60; fi
+            # Pause + mindestens 30 s Versuch + 75 s Diagnosereserve
+            if [ "$(rest)" -lt $((PAUSE + 105)) ]; then
               echo "::error::SFTP nach $n Versuchen fehlgeschlagen - Zeitbudget ausgeschoepft"; exit 1
             fi
-            echo "SFTP-Versuch $n unvollstaendig - warte 20 s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
-            sleep 20; n=$((n+1))
+            echo "SFTP-Versuch $n unvollstaendig - warte $PAUSE s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
+            sleep "$PAUSE"; n=$((n+1))
           done
           echo "SFTP-Upload vollstaendig (Versuch $n)"
