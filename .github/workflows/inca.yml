@@ -67,7 +67,8 @@ jobs:
       #  * eine Verbindung, sequentiell; laedt nur GEAENDERTE Dateien (mirror --ignore-time)
       #  * bei Abbruch reconnectet lftp hartnaeckig; zusaetzlich aeussere Wiederhol-Schleife (6x)
       #  * frames.json wird immer frisch nachgeschoben (gleiche Groesse, neuer Inhalt pro Build)
-      #  * Zeitlimits: 240 s je Versuch, 480 s fuer alle Versuche zusammen
+      #  * Zeitlimits: 480 s Gesamtbudget fuer Versuche, Diagnosen und Wartezeiten;
+      #    je Versuch hoechstens 240 s, 75 s bleiben fuer die Diagnose reserviert
       #  * nach einem Fehlversuch wird die Fehlerart bestimmt; Anmelde-, Pfad- und
       #    Hostschluesselfehler brechen sofort ab
       #  * Hostschluesselpruefung aktiv, sobald die Repository-Variable SFTP_KNOWN_HOSTS
@@ -108,15 +109,24 @@ jobs:
                 bye"
           # Bestimmt die Fehlerart. Gibt nur die Kategorie aus, keine Servermeldungen.
           # Rueckgabe 1 = Wiederholen ist zwecklos.
+          DEADLINE=$((SECONDS + 480))
+          rest() { echo $((DEADLINE - SECONDS)); }
+          # begrenzt SEKUNDEN BEFEHL...: hoechstens so lange, wie das Gesamtbudget reicht
+          begrenzt() {
+            local max=$1 r; shift
+            r=$(( $(rest) - 5 )); if [ "$r" -lt "$max" ]; then max=$r; fi
+            if [ "$max" -lt 1 ]; then return 124; fi
+            timeout --kill-after=5 "$max" "$@"
+          }
           diagnose() {
-            if ! getent ahosts "$FTP_SERVER" >/dev/null; then
+            if ! begrenzt 10 getent ahosts "$FTP_SERVER" >/dev/null; then
               echo "Diagnose: DNS - Servername nicht aufloesbar"; return 0
             fi
-            if ! timeout 20 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$FTP_SERVER" "$PORT" 2>/dev/null; then
+            if ! begrenzt 20 bash -c 'exec 3<>/dev/tcp/$0/$1' "$FTP_SERVER" "$PORT" 2>/dev/null; then
               echo "Diagnose: NETZ - Port nicht erreichbar"; return 0
             fi
             local out rc=0
-            out=$(printf 'cd "%s"\nbye\n' "$FTP_SERVER_DIR" | timeout 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
+            out=$(printf 'cd "%s"\nbye\n' "$FTP_SERVER_DIR" | begrenzt 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
                     -oConnectTimeout=20 -oUser="$FTP_USERNAME" -P "$PORT" "$FTP_SERVER" 2>&1) || rc=$?
             if [ "$rc" -eq 6 ] || [ "$rc" -eq 7 ] || grep -qi 'host key verification failed' <<<"$out"; then
               echo "Diagnose: HOSTSCHLUESSEL - Schluessel unbekannt oder abweichend"; return 1
@@ -130,19 +140,22 @@ jobs:
             echo "Diagnose: Anmeldung und Zielpfad in Ordnung - Fehler bei der Uebertragung"
           }
 
-          DEADLINE=$((SECONDS + 480))
           n=1
           while :; do
-            LIMIT=$((DEADLINE - SECONDS)); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
+            LIMIT=$(( $(rest) - 75 )); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
             rc=0
-            timeout --kill-after=10 "$LIMIT" lftp -e "$CMDS" || rc=$?
+            timeout --kill-after=5 "$LIMIT" lftp -e "$CMDS" || rc=$?
             if [ "$rc" -eq 0 ]; then break; fi
             if [ "$rc" -eq 124 ]; then echo "SFTP-Versuch $n nach $LIMIT s abgebrochen (Zeitlimit)"; fi
             if ! diagnose; then
               echo "::error::SFTP abgebrochen nach Versuch $n: Fehler laesst sich nicht durch Wiederholen beheben"; exit 1
             fi
-            if [ "$n" -ge 6 ] || [ $((DEADLINE - SECONDS)) -lt 60 ]; then
+            if [ "$n" -ge 6 ]; then
               echo "::error::SFTP nach $n Versuchen fehlgeschlagen"; exit 1
+            fi
+            # 20 s Pause + mindestens 30 s Versuch + 75 s Diagnosereserve
+            if [ "$(rest)" -lt 125 ]; then
+              echo "::error::SFTP nach $n Versuchen fehlgeschlagen - Zeitbudget ausgeschoepft"; exit 1
             fi
             echo "SFTP-Versuch $n unvollstaendig - warte 20 s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
             sleep 20; n=$((n+1))
