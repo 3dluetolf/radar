@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04               # fest statt ubuntu-latest (26.04: lftp nicht gefunden)
+    timeout-minutes: 20                 # Gesamtlaufzeit; normal sind 1-3 Minuten
     steps:
 
       - name: Code holen
@@ -32,6 +33,30 @@ jobs:
       - name: Abhaengigkeiten installieren
         run: pip install -r requirements.txt
 
+      # Vor dem Build, damit ein Paketfehler sofort sichtbar wird.
+      - name: SFTP-Werkzeuge installieren
+        timeout-minutes: 10
+        run: |
+          APT="-o DPkg::Lock::Timeout=60 -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for n in 1 2 3; do
+            rc=0
+            sudo timeout 60 apt-get $APT update || echo "::warning::apt-get update meldet Fehler (Versuch $n)"
+            sudo timeout 90 apt-get $APT install -y lftp sshpass || rc=$?
+            if [ "$rc" -eq 0 ] && command -v lftp >/dev/null && command -v sshpass >/dev/null; then
+              echo "lftp und sshpass installiert (Versuch $n)"; exit 0
+            fi
+            echo "::warning::Paketinstallation fehlgeschlagen (Versuch $n, Exitcode $rc)"
+            if [ "$n" -lt 3 ]; then sleep 15; fi
+          done
+          echo "--- APT-Diagnose"
+          grep -E '^(PRETTY_NAME|VERSION_CODENAME)=' /etc/os-release || true
+          apt-cache policy lftp sshpass || true
+          echo "--- Paketquellen"
+          grep -rhE '^(deb |Types:|URIs:|Suites:|Components:)' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null \
+            | sed -E 's#//[^/@ ]+@#//***@#' || true
+          echo "::error::Paketinstallation (lftp, sshpass) nach 3 Versuchen fehlgeschlagen, letzter Exitcode $rc"
+          exit 1
+
       - name: Radardaten holen und Karten bauen
         env:
           METEOFRANCE_TOKEN: ${{ secrets.METEOFRANCE_TOKEN }}
@@ -42,18 +67,32 @@ jobs:
       #  * eine Verbindung, sequentiell; laedt nur GEAENDERTE Dateien (mirror --ignore-time)
       #  * bei Abbruch reconnectet lftp hartnaeckig; zusaetzlich aeussere Wiederhol-Schleife (6x)
       #  * frames.json wird immer frisch nachgeschoben (gleiche Groesse, neuer Inhalt pro Build)
+      #  * Zeitlimits: 240 s je Versuch, 480 s fuer alle Versuche zusammen
+      #  * nach einem Fehlversuch wird die Fehlerart bestimmt; Anmelde-, Pfad- und
+      #    Hostschluesselfehler brechen sofort ab
+      #  * Hostschluesselpruefung aktiv, sobald die Repository-Variable SFTP_KNOWN_HOSTS
+      #    gesetzt ist (Zeile im known_hosts-Format, Port beachten: [host]:2121 ssh-...)
       - name: Per SFTP auf METAhost laden
+        timeout-minutes: 10
         env:
+          SFTP_KNOWN_HOSTS: ${{ vars.SFTP_KNOWN_HOSTS }}   # unabhaengig verifizierter Hostschluessel
           FTP_SERVER:     ${{ secrets.FTP_SERVER }}
           FTP_USERNAME:   ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD:   ${{ secrets.FTP_PASSWORD }}
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
           SFTP_PORT:      ${{ secrets.SFTP_PORT }}     # optional; leer -> 2121 (METANET-Standard)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq lftp sshpass >/dev/null
           export SSHPASS="$FTP_PASSWORD"
           PORT="${SFTP_PORT:-2121}"          # METANET/Plesk: SFTP laeuft auf Port 2121
-          SSH="sshpass -e ssh -a -x -oBatchMode=no -oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null -oConnectTimeout=20"
+          if [ -n "$SFTP_KNOWN_HOSTS" ]; then
+            KH="${RUNNER_TEMP:-/tmp}/known_hosts"
+            printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$KH"
+            HOSTOPTS="-oStrictHostKeyChecking=yes -oUserKnownHostsFile=$KH -oGlobalKnownHostsFile=/dev/null"
+          else
+            echo "::warning::SFTP_KNOWN_HOSTS fehlt - Hostschluessel wird NICHT geprueft"
+            HOSTOPTS="-oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null"
+          fi
+          SSH="sshpass -e ssh -a -x -oBatchMode=no $HOSTOPTS -oConnectTimeout=20"
           CMDS="set cmd:fail-exit true; \
                 set sftp:auto-confirm yes; \
                 set sftp:connect-program \"$SSH\"; \
@@ -67,9 +106,42 @@ jobs:
                 put ./site/frames.json; \
                 echo '--- Upload abgeschlossen.'; \
                 bye"
+          # Bestimmt die Fehlerart. Gibt nur die Kategorie aus, keine Servermeldungen.
+          # Rueckgabe 1 = Wiederholen ist zwecklos.
+          diagnose() {
+            if ! getent ahosts "$FTP_SERVER" >/dev/null; then
+              echo "Diagnose: DNS - Servername nicht aufloesbar"; return 0
+            fi
+            if ! timeout 20 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$FTP_SERVER" "$PORT" 2>/dev/null; then
+              echo "Diagnose: NETZ - Port nicht erreichbar"; return 0
+            fi
+            local out rc=0
+            out=$(printf 'cd "%s"\nbye\n' "$FTP_SERVER_DIR" | timeout 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
+                    -oConnectTimeout=20 -oUser="$FTP_USERNAME" -P "$PORT" "$FTP_SERVER" 2>&1) || rc=$?
+            if [ "$rc" -eq 6 ] || [ "$rc" -eq 7 ] || grep -qi 'host key verification failed' <<<"$out"; then
+              echo "Diagnose: HOSTSCHLUESSEL - Schluessel unbekannt oder abweichend"; return 1
+            elif [ "$rc" -eq 5 ] || grep -q 'Permission denied (' <<<"$out"; then
+              echo "Diagnose: ANMELDUNG - Zugangsdaten abgelehnt"; return 1
+            elif grep -qiE 'no such file|not a directory|(stat|realpath|canonicalize)[^:]*:.*(denied|fail)' <<<"$out"; then
+              echo "Diagnose: PFAD - Zielverzeichnis nicht erreichbar"; return 1
+            elif [ "$rc" -ne 0 ]; then
+              echo "Diagnose: SSH - Verbindung abgebrochen (Exitcode $rc)"; return 0
+            fi
+            echo "Diagnose: Anmeldung und Zielpfad in Ordnung - Fehler bei der Uebertragung"
+          }
+
+          DEADLINE=$((SECONDS + 480))
           n=1
-          until lftp -e "$CMDS"; do
-            if [ "$n" -ge 6 ]; then
+          while :; do
+            LIMIT=$((DEADLINE - SECONDS)); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
+            rc=0
+            timeout --kill-after=10 "$LIMIT" lftp -e "$CMDS" || rc=$?
+            if [ "$rc" -eq 0 ]; then break; fi
+            if [ "$rc" -eq 124 ]; then echo "SFTP-Versuch $n nach $LIMIT s abgebrochen (Zeitlimit)"; fi
+            if ! diagnose; then
+              echo "::error::SFTP abgebrochen nach Versuch $n: Fehler laesst sich nicht durch Wiederholen beheben"; exit 1
+            fi
+            if [ "$n" -ge 6 ] || [ $((DEADLINE - SECONDS)) -lt 60 ]; then
               echo "::error::SFTP nach $n Versuchen fehlgeschlagen"; exit 1
             fi
             echo "SFTP-Versuch $n unvollstaendig - warte 20 s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
