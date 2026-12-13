@@ -74,8 +74,8 @@ jobs:
       #  * Upload-Zielschutz: nur das Ziel aus README.md ist zugelassen; vor jedem
       #    mirror --delete muss der Server genau diesen Pfad unterhalb des
       #    Anmeldeverzeichnisses bestaetigen. Aendert sich das Ziel, hier anpassen.
-      #  * Hostschluesselpruefung aktiv, sobald die Repository-Variable SFTP_KNOWN_HOSTS
-      #    gesetzt ist (Zeile im known_hosts-Format, Port beachten: [host]:2121 ssh-...)
+      #  * Hostschluesselpruefung ist Pflicht: ohne Repository-Variable SFTP_KNOWN_HOSTS
+      #    (Zeile im known_hosts-Format, Port beachten: [host]:2121 ssh-...) kein Upload
       - name: Per SFTP auf METAhost laden
         timeout-minutes: 10
         env:
@@ -91,16 +91,15 @@ jobs:
           if [ "$FTP_SERVER_DIR" != "$ZIEL" ] && [ "$FTP_SERVER_DIR" != "$ZIEL/" ]; then
             echo "::error::FTP_SERVER_DIR ist leer oder nicht das zugelassene Radar-Ziel - kein Upload"; exit 1
           fi
+          # Ohne unabhaengig verifizierten Hostschluessel keine Verbindung.
+          if ! [[ "$SFTP_KNOWN_HOSTS" =~ [^[:space:]] ]]; then
+            echo "::error::Repository-Variable SFTP_KNOWN_HOSTS fehlt oder ist leer - kein Upload"; exit 1
+          fi
           export SSHPASS="$FTP_PASSWORD"
           PORT="${SFTP_PORT:-2121}"          # METANET/Plesk: SFTP laeuft auf Port 2121
-          if [ -n "$SFTP_KNOWN_HOSTS" ]; then
-            KH="${RUNNER_TEMP:-/tmp}/known_hosts"
-            printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$KH"
-            HOSTOPTS="-oStrictHostKeyChecking=yes -oUserKnownHostsFile=$KH -oGlobalKnownHostsFile=/dev/null"
-          else
-            echo "::warning::SFTP_KNOWN_HOSTS fehlt - Hostschluessel wird NICHT geprueft"
-            HOSTOPTS="-oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null"
-          fi
+          KH="${RUNNER_TEMP:-/tmp}/known_hosts"
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$KH"
+          HOSTOPTS="-oStrictHostKeyChecking=yes -oUserKnownHostsFile=$KH -oGlobalKnownHostsFile=/dev/null"
           SSH="sshpass -e ssh -a -x -oBatchMode=no $HOSTOPTS -oConnectTimeout=20"
           CMDS="set cmd:fail-exit true; \
                 set sftp:auto-confirm yes; \
