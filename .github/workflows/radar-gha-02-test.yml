@@ -1,0 +1,49 @@
+# RADAR-GHA-02: isolierter Test des Upload-Schritts. Nur auf dem Testbranch, nicht mergen.
+# Keine Secrets, keine Variablen, keine externe SFTP-Verbindung.
+name: RADAR-GHA-02 Runner-Test
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/radar-gha-02]
+permissions:
+  contents: read
+concurrency:
+  group: radar-gha-02-test
+jobs:
+  isoliert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TESTED_SHA: 81c59d7ab60ac0bcd72c7f8b9233b85f67b55e15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - name: inca.yml entspricht dem geprueften Commit
+        run: |
+          git diff --exit-code "$TESTED_SHA" HEAD -- .github/workflows/inca.yml
+          echo "inca.yml identisch mit $TESTED_SHA"
+      - name: Original-Installationsschritt ausfuehren
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, yaml
+          wf = yaml.safe_load(subprocess.check_output(["git", "show", os.environ["TESTED_SHA"] + ":.github/workflows/inca.yml"], text=True))
+          for i, s in enumerate(wf["jobs"]["build-and-deploy"]["steps"]):
+              if "run" in s:
+                  f = f"/tmp/step{i}.sh"; open(f, "w").write(s["run"]); subprocess.run(["bash", "-n", f], check=True); print("bash -n ok:", s["name"])
+              if s.get("name") == "SFTP-Werkzeuge installieren":
+                  open("/tmp/install.sh", "w").write(s["run"])
+          PY
+          bash -e /tmp/install.sh
+          lftp --version | head -1
+      - name: Testserver-Pakete
+        run: sudo apt-get install -y -q openssh-server python3-yaml
+      - name: Testsuite
+        run: |
+          set -o pipefail
+          sudo --preserve-env=TESTED_SHA /usr/bin/python3 -I tests/radar_gha_02/harness.py | tee /tmp/ergebnis.log
+      - name: Zusammenfassung
+        if: always()
+        run: |
+          { echo '```'; cat /tmp/ergebnis.log 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
