@@ -3,6 +3,9 @@
 Animierte Niederschlagskarte: gemessenes Radar der letzten ~2 Stunden plus eine
 Kurzfrist‑Prognose aus drei Wettermodellen – live auf **https://eigermaker.ch/radar/**.
 
+Die App füllt das ganze Fenster und zeigt neben Niederschlag auch Hagel (POH der
+MeteoSchweiz). Für die Entwicklung: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
+
 ## Wie es funktioniert
 
 ```
