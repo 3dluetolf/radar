@@ -531,6 +531,19 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
     with open(os.path.join(c.HERE, "index.html"), "r", encoding="utf-8") as _f:
         _html = _f.read()
     _html = _html.replace("__BUILDNUM__", _bnum).replace("__CODEVER__", _codever)
+    # CARTO-Basiskartenschluessel aus der Umgebung (GitHub-Secret CARTO_BASEMAPS_KEY) einsetzen.
+    # Nur sichere Zeichen zulassen; der Wert wird nie ausgegeben. Fehlt er, laeuft der Build weiter
+    # (die Karte zeigt dann das Wasserzeichen von CARTO), damit die Radarbilder nicht ausbleiben.
+    import re as _re
+    _ck = os.environ.get("CARTO_BASEMAPS_KEY", "").strip()
+    if _ck and not _re.fullmatch(r"[A-Za-z0-9_-]{8,128}", _ck):
+        print("WARNUNG: CARTO_BASEMAPS_KEY hat ein unerwartetes Format und wird nicht eingesetzt.")
+        _ck = ""
+    if _ck:
+        _html = _html.replace("__CARTO_KEY__", _ck)
+        print("CARTO-Schluessel eingesetzt.")
+    else:
+        print("WARNUNG: CARTO_BASEMAPS_KEY fehlt - die Basiskarte zeigt das CARTO-Wasserzeichen.")
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as _f:
         _f.write(_html)
     _aux = []

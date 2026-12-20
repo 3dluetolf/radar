@@ -35,6 +35,7 @@ jobs:
       - name: Radardaten holen und Karten bauen
         env:
           METEOFRANCE_TOKEN: ${{ secrets.METEOFRANCE_TOKEN }}
+          CARTO_BASEMAPS_KEY: ${{ secrets.CARTO_BASEMAPS_KEY }}   # Basiskartenschluessel; fehlt er, baut build.py ohne
         run: python build.py
 
       # ./site/ per SFTP (SSH, Port 22) hochladen - meist stabiler als das wackelige FTPS.
