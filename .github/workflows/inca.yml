@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04               # fest statt ubuntu-latest (26.04: lftp nicht gefunden)
+    timeout-minutes: 20                 # Gesamtlaufzeit; normal sind 1-3 Minuten
     steps:
 
       - name: Code holen
@@ -32,6 +33,30 @@ jobs:
       - name: Abhaengigkeiten installieren
         run: pip install -r requirements.txt
 
+      # Vor dem Build, damit ein Paketfehler sofort sichtbar wird.
+      - name: SFTP-Werkzeuge installieren
+        timeout-minutes: 10
+        run: |
+          APT="-o DPkg::Lock::Timeout=60 -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          for n in 1 2 3; do
+            rc=0
+            sudo timeout 60 apt-get $APT update || echo "::warning::apt-get update meldet Fehler (Versuch $n)"
+            sudo timeout 90 apt-get $APT install -y lftp sshpass || rc=$?
+            if [ "$rc" -eq 0 ] && command -v lftp >/dev/null && command -v sshpass >/dev/null; then
+              echo "lftp und sshpass installiert (Versuch $n)"; exit 0
+            fi
+            echo "::warning::Paketinstallation fehlgeschlagen (Versuch $n, Exitcode $rc)"
+            if [ "$n" -lt 3 ]; then sleep 15; fi
+          done
+          echo "--- APT-Diagnose"
+          grep -E '^(PRETTY_NAME|VERSION_CODENAME)=' /etc/os-release || true
+          apt-cache policy lftp sshpass || true
+          echo "--- Paketquellen"
+          grep -rhE '^(deb |Types:|URIs:|Suites:|Components:)' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null \
+            | sed -E 's#//[^/@ ]+@#//***@#' || true
+          echo "::error::Paketinstallation (lftp, sshpass) nach 3 Versuchen fehlgeschlagen, letzter Exitcode $rc"
+          exit 1
+
       - name: Radardaten holen und Karten bauen
         env:
           METEOFRANCE_TOKEN: ${{ secrets.METEOFRANCE_TOKEN }}
@@ -42,18 +67,40 @@ jobs:
       #  * eine Verbindung, sequentiell; laedt nur GEAENDERTE Dateien (mirror --ignore-time)
       #  * bei Abbruch reconnectet lftp hartnaeckig; zusaetzlich aeussere Wiederhol-Schleife (6x)
       #  * frames.json wird immer frisch nachgeschoben (gleiche Groesse, neuer Inhalt pro Build)
+      #  * Zeitlimits: 480 s Gesamtbudget fuer Versuche, Diagnosen und Wartezeiten;
+      #    je Versuch hoechstens 240 s, 75 s bleiben fuer die Diagnose reserviert
+      #  * nach einem Fehlversuch wird die Fehlerart bestimmt; Anmelde-, Pfad- und
+      #    Hostschluesselfehler brechen sofort ab
+      #  * Upload-Zielschutz: nur das Ziel aus README.md ist zugelassen; vor jedem
+      #    mirror --delete muss der Server genau diesen Pfad unterhalb des
+      #    Anmeldeverzeichnisses bestaetigen. Aendert sich das Ziel, hier anpassen.
+      #  * Hostschluesselpruefung ist Pflicht: ohne Repository-Variable SFTP_KNOWN_HOSTS
+      #    (Zeile im known_hosts-Format, Port beachten: [host]:2121 ssh-...) kein Upload
       - name: Per SFTP auf METAhost laden
+        timeout-minutes: 10
         env:
+          SFTP_KNOWN_HOSTS: ${{ vars.SFTP_KNOWN_HOSTS }}   # unabhaengig verifizierter Hostschluessel
           FTP_SERVER:     ${{ secrets.FTP_SERVER }}
           FTP_USERNAME:   ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD:   ${{ secrets.FTP_PASSWORD }}
           FTP_SERVER_DIR: ${{ secrets.FTP_SERVER_DIR }}
           SFTP_PORT:      ${{ secrets.SFTP_PORT }}     # optional; leer -> 2121 (METANET-Standard)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq lftp sshpass >/dev/null
+          # Zielschutz 1: fester Wert, geprueft vor jeder Verbindung. Wert nie ausgeben.
+          ZIEL="eigermaker.ch/radar"
+          if [ "$FTP_SERVER_DIR" != "$ZIEL" ] && [ "$FTP_SERVER_DIR" != "$ZIEL/" ]; then
+            echo "::error::FTP_SERVER_DIR ist leer oder nicht das zugelassene Radar-Ziel - kein Upload"; exit 1
+          fi
+          # Ohne unabhaengig verifizierten Hostschluessel keine Verbindung.
+          if ! [[ "$SFTP_KNOWN_HOSTS" =~ [^[:space:]] ]]; then
+            echo "::error::Repository-Variable SFTP_KNOWN_HOSTS fehlt oder ist leer - kein Upload"; exit 1
+          fi
           export SSHPASS="$FTP_PASSWORD"
           PORT="${SFTP_PORT:-2121}"          # METANET/Plesk: SFTP laeuft auf Port 2121
-          SSH="sshpass -e ssh -a -x -oBatchMode=no -oStrictHostKeyChecking=no -oUserKnownHostsFile=/dev/null -oConnectTimeout=20"
+          KH="${RUNNER_TEMP:-/tmp}/known_hosts"
+          printf '%s\n' "$SFTP_KNOWN_HOSTS" > "$KH"
+          HOSTOPTS="-oStrictHostKeyChecking=yes -oUserKnownHostsFile=$KH -oGlobalKnownHostsFile=/dev/null"
+          SSH="sshpass -e ssh -a -x -oBatchMode=no $HOSTOPTS -oConnectTimeout=20"
           CMDS="set cmd:fail-exit true; \
                 set sftp:auto-confirm yes; \
                 set sftp:connect-program \"$SSH\"; \
@@ -61,18 +108,87 @@ jobs:
                 set net:reconnect-interval-base 5; set net:reconnect-interval-multiplier 1; \
                 set mirror:parallel-transfer-count 1; \
                 open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" -p $PORT sftp://$FTP_SERVER; \
-                cd \"$FTP_SERVER_DIR\"; \
+                cd \"@ZIEL@\"; \
                 echo '--- Uebertrage geaenderte Dateien:'; \
                 mirror -R -v --ignore-time --delete ./site/ .; \
                 put ./site/frames.json; \
                 echo '--- Upload abgeschlossen.'; \
                 bye"
+          # Bestimmt die Fehlerart. Gibt nur die Kategorie aus, keine Servermeldungen.
+          # Rueckgabe 1 = Wiederholen ist zwecklos.
+          DEADLINE=$((SECONDS + 480))
+          rest() { echo $((DEADLINE - SECONDS)); }
+          # begrenzt SEKUNDEN BEFEHL...: hoechstens so lange, wie das Gesamtbudget reicht
+          begrenzt() {
+            local max=$1 r; shift
+            r=$(( $(rest) - 5 )); if [ "$r" -lt "$max" ]; then max=$r; fi
+            if [ "$max" -lt 1 ]; then return 124; fi
+            timeout --kill-after=5 "$max" "$@"
+          }
+          diagnose() {
+            if ! begrenzt 10 getent ahosts "$FTP_SERVER" >/dev/null; then
+              echo "Diagnose: DNS - Servername nicht aufloesbar"; return 0
+            fi
+            if ! begrenzt 20 bash -c 'exec 3<>/dev/tcp/$0/$1' "$FTP_SERVER" "$PORT" 2>/dev/null; then
+              echo "Diagnose: NETZ - Port nicht erreichbar"; return 0
+            fi
+            local out rc=0
+            out=$(printf 'cd "%s"\nbye\n' "$FTP_SERVER_DIR" | begrenzt 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
+                    -oConnectTimeout=20 -oUser="$FTP_USERNAME" -P "$PORT" "$FTP_SERVER" 2>&1) || rc=$?
+            if [ "$rc" -eq 6 ] || [ "$rc" -eq 7 ] || grep -qi 'host key verification failed' <<<"$out"; then
+              echo "Diagnose: HOSTSCHLUESSEL - Schluessel unbekannt oder abweichend"; return 1
+            elif [ "$rc" -eq 5 ] || grep -q 'Permission denied (' <<<"$out"; then
+              echo "Diagnose: ANMELDUNG - Zugangsdaten abgelehnt"; return 1
+            elif grep -qiE 'no such file|not a directory|(stat|realpath|canonicalize)[^:]*:.*(denied|fail)' <<<"$out"; then
+              echo "Diagnose: PFAD - Zielverzeichnis nicht erreichbar"; return 1
+            elif [ "$rc" -ne 0 ]; then
+              echo "Diagnose: SSH - Verbindung abgebrochen (Exitcode $rc)"; return 0
+            fi
+            echo "Diagnose: Anmeldung und Zielpfad in Ordnung - Fehler bei der Uebertragung"
+          }
+
+          # Zielschutz 2: Der Server nennt Anmelde- und Zielverzeichnis (Links aufgeloest).
+          # Rueckgabe 0 = bestaetigt (ZIEL_KANON), 1 = keine Antwort, 2 = falsches Ziel
+          ziel_pruefen() {
+            local out rc=0 start ist
+            ZIEL_KANON=""
+            out=$(printf 'pwd\ncd "%s"\npwd\n' "$ZIEL" | LC_ALL=C begrenzt 40 sshpass -e sftp -oBatchMode=no $HOSTOPTS \
+                    -oConnectTimeout=20 -oUser="$FTP_USERNAME" -P "$PORT" "$FTP_SERVER" 2>/dev/null) || rc=$?
+            if [ "$rc" -ne 0 ] || [ "$(grep -c '^Remote working directory: ' <<<"$out")" -ne 2 ]; then return 1; fi
+            start=$(sed -n 's/^Remote working directory: //p' <<<"$out" | sed -n 1p)
+            ist=$(sed -n 's/^Remote working directory: //p' <<<"$out" | sed -n 2p)
+            if [ "$ist" != "${start%/}/$ZIEL" ] || ! [[ "$ist" =~ ^/[A-Za-z0-9._/-]+$ ]]; then return 2; fi
+            ZIEL_KANON=$ist
+          }
+
           n=1
-          until lftp -e "$CMDS"; do
+          while :; do
+            z=0; ziel_pruefen || z=$?
+            if [ "$z" -eq 2 ]; then
+              echo "::error::Zielverzeichnis nicht bestaetigt - kein Upload, nichts geloescht"; exit 1
+            fi
+            rc=1
+            if [ "$z" -eq 0 ]; then
+              LIMIT=$(( $(rest) - 75 )); if [ "$LIMIT" -gt 240 ]; then LIMIT=240; fi
+              rc=0
+              timeout --kill-after=5 "$LIMIT" lftp -e "${CMDS//@ZIEL@/$ZIEL_KANON}" || rc=$?
+            fi
+            if [ "$rc" -eq 0 ]; then break; fi
+            if [ "$rc" -eq 124 ]; then echo "SFTP-Versuch $n nach $LIMIT s abgebrochen (Zeitlimit)"; fi
+            if ! diagnose; then
+              echo "::error::SFTP abgebrochen nach Versuch $n: Fehler laesst sich nicht durch Wiederholen beheben"; exit 1
+            fi
             if [ "$n" -ge 6 ]; then
               echo "::error::SFTP nach $n Versuchen fehlgeschlagen"; exit 1
             fi
-            echo "SFTP-Versuch $n unvollstaendig - warte 20 s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
-            sleep 20; n=$((n+1))
+            # ohne Antwort bei der Zielpruefung laenger warten, damit kurze Ausfaelle
+            # ueberbrueckt werden (frueher wiederholte lftp selbst)
+            PAUSE=20; if [ "$z" -eq 1 ]; then PAUSE=60; fi
+            # Pause + mindestens 30 s Versuch + 75 s Diagnosereserve
+            if [ "$(rest)" -lt $((PAUSE + 105)) ]; then
+              echo "::error::SFTP nach $n Versuchen fehlgeschlagen - Zeitbudget ausgeschoepft"; exit 1
+            fi
+            echo "SFTP-Versuch $n unvollstaendig - warte $PAUSE s und mache weiter (bereits Uebertragenes wird uebersprungen)..."
+            sleep "$PAUSE"; n=$((n+1))
           done
           echo "SFTP-Upload vollstaendig (Versuch $n)"
