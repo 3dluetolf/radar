@@ -922,7 +922,13 @@
   }
   map.attributionControl.setPrefix(false);
   var LIGHT="karte/{z}/{x}/{y}{r}.webp";   // eigene Hintergrundkarte auf dem eigenen Webspace
-  var base=L.tileLayer(LIGHT,{attribution:'© OpenStreetMap · <a href="#" id="licLink">Daten &amp; Lizenzen</a>',maxZoom:19}).addTo(map);
+  // Scharfe Bilder ab Zoom 9 gibt es im Datengebiet. Darunter liegen die weiten Stufen 6-8, vergroessert, damit
+  // ausserhalb nichts leer bleibt. [ab Zoom = eigene Stufe, Gebiet [[Sued,West],[Nord,Ost]]] - wie kartenbau/rendern.py
+  [[6,[[27.07,-22.49],[58.81,39.37]]],[7,[[38.83,-8.43],[52.48,22.49]]],[8,[[43.08,0.01],[49.83,15.46]]]].forEach(function(s){
+    L.tileLayer(LIGHT,{minZoom:s[0],maxNativeZoom:s[0],maxZoom:19,bounds:s[1],zIndex:s[0]-5}).addTo(map);
+  });
+  var base=L.tileLayer(LIGHT,{attribution:'© OpenStreetMap · <a href="#" id="licLink">Daten &amp; Lizenzen</a>',minZoom:9,maxZoom:19,
+    bounds:[[43.6,2.6],[49.5,12.5]],zIndex:4}).addTo(map);
   // Hintergrund-Label-Ebene: zwischen Basiskarte (tilePane 200) und Niederschlag (overlayPane 400).
   // Enthaelt Seen- UND Gipfel-Labels -> beide wirken wie Teil der Karte, der Niederschlag liegt darueber.
   // (Basiskarten-Labelschichten sind bewusst komplett abgeschaltet: jede Ausstanzung erzeugte

@@ -14,14 +14,12 @@ from PIL import Image
 from pmtiles.reader import MmapSource, Reader
 
 GEBIET = (2.6, 43.6, 12.5, 49.5)            # West, Sued, Ost, Nord (Radargebiet)
-SCHWEIZ = (5.85, 45.75, 10.6, 47.9)         # Schweiz mit schmalem Rand, fuer Stufe 12 und 13
 START = (46.83, 8.23)                        # Startpunkt der Seite (Breite, Laenge), wie SWISS in index.html
 # Groesster Bildschirm, den Stufe 6-8 ohne leere Flaeche fuellen (CSS-Pixel). UNTEN: die Box unter dem
 # Fadenkreuz schiebt die Fenstermitte nach Sueden.
 SCHIRM, UNTEN = (2560, 1440), 200
 WEIT_BIS = 8                                 # bis zu dieser Stufe aus dem weiten Auszug
-STUFEN = {z: GEBIET for z in range(9, 12)}
-STUFEN.update({12: SCHWEIZ, 13: SCHWEIZ})
+STUFEN = {z: GEBIET for z in range(9, 14)}   # ganzes Datengebiet; bei Ausdehnung GEBIET anpassen (auch index.html)
 
 FARBE = {                                    # eigener Stil, bewusst zurueckhaltend
     "wasser": "#ccd8df", "ufer": "#b6c8d3", "land": "#f6f5f1",
@@ -271,7 +269,7 @@ def main():
                 s["belegt_4k"] += -(-n // 4096) * 4096
 
     bericht = {
-        "gebiet_9_11": GEBIET, "schweiz_12_13": SCHWEIZ, "gebiet_6_8": [round(v, 2) for v in gebiet_weit()],
+        "gebiet_9_13": GEBIET, "gebiet_6_8": [round(v, 2) for v in gebiet_weit()],
         "bildschirm_6_8": SCHIRM, "sekunden": round(time.time() - t0), "kerne": os.cpu_count(),
         "auszug_bytes": {"radar": os.path.getsize(sys.argv[1]), "weit": os.path.getsize(sys.argv[2])},
         "summe": {k: sum(v[k] for v in summe.values()) for k in ("zahl", "bytes", "belegt_4k")},
