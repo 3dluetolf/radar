@@ -1,0 +1,70 @@
+# Isolierte Tests zu veroeffentlichen.py, index.html und rueckfall/. Laeuft nur auf dem Entwicklungszweig.
+# Keine Secrets, keine Variablen. Hochgeladen wird nur auf einen Testserver auf 127.0.0.1; dieser Teil laeuft in einem
+# eigenen Netzbereich ohne Verbindung nach aussen (unshare -n).
+name: Radar-Upload Tests
+on:
+  push:
+    branches: [entwicklung/radar-upload-01]
+permissions:
+  contents: read
+concurrency:
+  group: radar-upload-test
+  cancel-in-progress: true
+jobs:
+  hochladen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Werkzeuge
+        run: |
+          pip install -q --require-hashes -r requirements-upload.txt
+          sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server >/dev/null
+      - name: Testreihe ohne Netz nach aussen
+        run: |
+          set -o pipefail
+          sudo unshare -n bash -c 'ip link set lo up; (curl -sm 3 https://github.com >/dev/null && echo "FEHLER Netz offen") || echo "Netz nach aussen: gesperrt"; "$0" -u tests/radar_upload/test_upload.py' "$(which python)" | tee ergebnis.txt
+      - name: Zusammenfassung
+        if: always()
+        run: tests/radar_upload/melden.sh ergebnis.txt "Hochladen"
+  echt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: heute, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Werkzeuge
+        run: |
+          pip install -q -r requirements.txt && pip install -q --require-hashes -r requirements-upload.txt && pip install -q playwright==1.66.1
+          playwright install --with-deps chromium firefox webkit >/dev/null 2>&1
+          (cd /tmp && npm pack leaflet@1.9.4 >/dev/null 2>&1 && mkdir -p lf && tar xzf leaflet-1.9.4.tgz -C lf)
+          sudo apt-get install -y -qq openssh-server >/dev/null
+      - name: Echte Bauten mit oeffentlichen Wetterdaten (ohne METEOFRANCE_TOKEN, also ohne AROME)
+        run: |
+          (cd heute && INCA_SITE=/tmp/alt python build.py) > /tmp/b0.txt 2>&1 || { tail -5 /tmp/b0.txt; exit 1; }
+          INCA_SITE=/tmp/neu1 python build.py > /tmp/b1.txt 2>&1 || { tail -5 /tmp/b1.txt; exit 1; }
+          date +%s > /tmp/zeit
+      - name: Browser
+        run: |
+          set -o pipefail
+          python -u tests/radar_upload/test_browser.py /tmp/neu1 /tmp/alt /tmp/lf/package/dist chromium firefox webkit | tee ergebnis.txt
+      - name: Zweiter und dritter echter Bau, je mindestens 5 Minuten spaeter
+        if: always()
+        run: |
+          for n in 2 3; do
+            sleep $(( $(cat /tmp/zeit) + 330 - $(date +%s) > 0 ? $(cat /tmp/zeit) + 330 - $(date +%s) : 0 ))
+            INCA_SITE=/tmp/neu$n python build.py > /tmp/b$n.txt 2>&1 || { tail -5 /tmp/b$n.txt; exit 1; }
+            date +%s > /tmp/zeit
+          done
+          python tests/radar_upload/messen.py /tmp/neu1 /tmp/neu2 /tmp/neu3 | tee -a ergebnis.txt
+          sudo ECHTE_BAUTEN=/tmp/neu1,/tmp/neu2,/tmp/neu3 unshare -n bash -c 'ip link set lo up; "$0" -u tests/radar_upload/test_upload.py 39' "$(which python)" | tee -a ergebnis.txt
+      - name: Zusammenfassung
+        if: always()
+        run: tests/radar_upload/melden.sh ergebnis.txt "Browser und echte Bauten"

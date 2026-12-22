@@ -232,7 +232,7 @@ def t19():
 def t20():
     dauer = []; schlecht = 0
     for x in (2000, 60000, 120000, 190000):
-        zurueck(); netz["stocken"] = x; rc, a, d = lauf(b2, port=22030, budget=30); netz["stocken"] = None; dauer.append(round(d, 1)); schlecht += pruefe() != T0 or rc != 1
+        zurueck(); netz["stocken"] = x; rc, a, d = lauf(b2, port=22030, budget=30); netz["stocken"] = None; dauer.append(round(d, 1)); s = pruefe(); schlecht += (rc, s) not in ((1, T0), (0, T0 + 300))   # spaet verstummt: der zweite Versuch darf gelingen
     ok("20 Server verstummt mitten in der Arbeit: Budget 30 s eingehalten", schlecht == 0 and max(dauer) <= 37, f"Dauer {dauer} s")
 def t21():
     z = random.Random(5); schlecht = getoetet = 0; stellen = 60; zurueck(); _, _, voll = lauf(b2)
@@ -321,6 +321,12 @@ def t37():
     """Messung, keine Abnahme: 90 Bilder zu 40 kB bei 100 ms Umlaufzeit."""
     zurueck(); netz["verzoegern"] = 0.05; x, y = bau(8, T0 + 2000, bilder=90, groesse=40000), bau(9, T0 + 2300, bilder=90, groesse=40000); r1, a1, _ = lauf(x, port=22030, budget=420); r2, a2, _ = lauf(y, port=22030, budget=420); netz["verzoegern"] = 0.0
     ok("37 Zeitbedarf bei 100 ms Umlaufzeit", r1 == r2 == 0 and pruefe() == T0 + 2300, a1.splitlines()[0] + " | " + a2.splitlines()[0])
+def t39():
+    """Zwei echte Bauten nacheinander, 100 ms Umlaufzeit (Messung). ECHTE_BAUTEN=ordner1,ordner2"""
+    o = [x for x in os.environ.get("ECHTE_BAUTEN", "").split(",") if x]
+    if not o: print("NICHT AUSGEFUEHRT 39 Echte Bauten: keine angegeben"); return
+    zurueck(); netz["verzoegern"] = 0.05; e = [lauf(q, port=22030, budget=420) for q in o]; netz["verzoegern"] = 0.0
+    ok("39 Echte Bauten nacheinander bei 100 ms Umlaufzeit", all(x[0] == 0 for x in e) and pruefe() == json.load(open(o[-1] + "/frames.json"))["v"] and seite_passt(o[-1]), " | ".join(x[1].splitlines()[0] for x in e))
 def t38():
     platte = f"{W}/platte.img"; zurueck(); sh("truncate", "-s", "3M", platte); sh("mkfs.ext4", "-q", "-O", "^has_journal", platte); g = f"{R}/g"
     if subprocess.run(["mount", "-o", "loop", platte, g], capture_output=True).returncode: print("NICHT AUSGEFUEHRT 38 Speicher voll (kein loop-Geraet)"); return

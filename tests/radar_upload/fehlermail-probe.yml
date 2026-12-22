@@ -1,0 +1,14 @@
+# VORBEREITET, NICHT AKTIV. Probe: Kommt bei einem roten Lauf eine Mail von GitHub an?
+# Nur mit Gregors Ja: nach .github/workflows/ auf den Zweig probe/fehlermail kopieren und pushen.
+# GitHub schreibt derjenigen Person, die den Lauf ausgeloest hat. Damit die Probe etwas aussagt, muss Gregor sie selbst
+# ausloesen («Re-run jobs» auf der Seite des Laufs); die echten Laeufe loest cron-job.org mit seinem Zugang aus.
+name: Probe Fehlermail
+on:
+  push:
+    branches: [probe/fehlermail]
+permissions: {}
+jobs:
+  rot:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::error::Absichtlicher Fehler fuer die Mailprobe"; exit 1
