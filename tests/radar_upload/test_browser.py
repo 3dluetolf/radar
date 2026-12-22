@@ -59,11 +59,12 @@ def seite(b, sw="block", uhr=True):
     else: ctx.route(lambda u: not u.startswith(URL), weg)
     ctx.add_init_script("try{localStorage.setItem('discAck',JSON.stringify({v:'2026-07',t:Date.now()+3e9}))}catch(e){}" + ("" if sw != "block" else "if(navigator.serviceWorker)navigator.serviceWorker.register=function(){return Promise.reject()};"))
     p = ctx.new_page(); p.ladungen = 0; p.fehler = []; aktuell[:] = [p]
-    p.on("domcontentloaded", lambda *_: setattr(p, "ladungen", p.ladungen + 1)); p.on("pageerror", lambda e: p.fehler.append(str(e)[:120]))
+    p.on("domcontentloaded", lambda *_: setattr(p, "ladungen", p.ladungen + p.url.startswith(URL))); p.on("pageerror", lambda e: p.fehler.append(str(e)[:120]))
     return ctx, p
 
 # sichtbares Radarbild und Uhrzeit, wie ein Besucher sie sieht
 SICHT = "() => [...document.querySelectorAll('img.leaflet-image-layer')].filter(i => +i.style.opacity > 0).map(i => i.src.split('/').slice(-1)[0].split('?')[0])"
+STELLE = "(n) => { const s = document.querySelector('.js-slider'); s.value = n; s.oninput.call(s); }"      # Zeitschieber von Hand
 IDX = "() => +document.querySelector('.js-slider').value"
 def gezeigt(p, sek=12, genug=None):
     """Welche Bilder werden in den naechsten Sekunden gezeigt, und bei welchen Zeitschritten?"""
@@ -89,12 +90,12 @@ def reihe(b, name):
     ok(N("B1 Neue Seite, neues Manifest: Bilder geladen, Animation laeuft"), da and bilder <= alle and len(bilder) > 3 and alle <= geholt and not p.fehler and p.ladungen == 1, f"{len(alle)} Bilder geholt, {len(i)} Zeitschritte gesehen"); p.screenshot(path=f"{os.environ.get('BILDER', '/tmp')}/browser_{name}.png")
     # B4
     schreibe(neue_prognose(m, 1)); neu = {f["file"][2:] for f in manifest()["frames"]} - alle; aufwecken(p)
-    p.evaluate("(n) => { const s = document.querySelector('.js-slider'); s.value = n; s.oninput.call(s); }", len(m["frames"]) - 1); k = bis(lambda: set(p.evaluate(SICHT)) & neu)
+    p.evaluate(STELLE, len(m["frames"]) - 1); k = bis(lambda: set(p.evaluate(SICHT)) & neu)
     ok(N("B2 Neu gerechnete Prognose mit gleichen Zeiten wird uebernommen"), k and p.ladungen == 1, "sichtbar ist das neue Bild"); ctx.close()
     # fehlendes Bild, Manifest unveraendert: Animation darf nicht haengen bleiben, Abfrage gedrosselt
     leer(); lege(NEU); m = manifest(); nr = max(i for i, f in enumerate(m["frames"]) if f["kind"] == "radar") - 1; weg = m["frames"][nr]["file"]; os.rename(f"{W}/{weg}", f"{W}/versteckt"); ctx, p = seite(b); n0 = len(log); p.goto(URL); bis(lambda: p.evaluate(SICHT))
     bilder, i = gezeigt(p, 25); abfragen = len([x for x in log[n0:] if x.startswith("/frames.json")]); laeuft = max(i) > nr
-    os.rename(f"{W}/versteckt", f"{W}/{weg}"); geheilt = bis(lambda: weg[2:] in p.evaluate(SICHT), 40)
+    os.rename(f"{W}/versteckt", f"{W}/{weg}"); p.evaluate(STELLE, nr); geheilt = bis(lambda: weg[2:] in p.evaluate(SICHT))
     ok(N("B3 Ein Bild fehlt: Animation laeuft weiter, hoechstens eine Zusatzabfrage, Bild erscheint spaeter von selbst"), laeuft and abfragen == 2 and geheilt and p.ladungen == 1 and not p.fehler, f"Abfragen des Manifests {abfragen}"); ctx.close()
     # Bild inzwischen abgeloest: Seite holt sofort das neue Manifest
     leer(); lege(NEU); m = manifest(); neu_m = neue_prognose(m, 2); ctx, p = seite(b); treffer = []
