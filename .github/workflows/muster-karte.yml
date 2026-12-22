@@ -67,5 +67,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add muster-karte/ergebnis
           git commit -m "Muster Hintergrundkarte: Ergebnis Lauf ${{ github.run_number }} (${{ job.status }})" || exit 0
-          git pull --rebase
+          git pull --rebase -X theirs
           git push
