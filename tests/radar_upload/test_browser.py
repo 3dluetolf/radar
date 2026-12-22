@@ -6,10 +6,11 @@ import functools, hashlib, http.server, json, os, re, shutil, sys, tempfile, thr
 from playwright.sync_api import sync_playwright
 
 NEU, ALT, LEAFLET = sys.argv[1:4]; BROWSER = sys.argv[4:] or ["chromium"]
-W = tempfile.mkdtemp(); erg = []; log = []; sha = lambda b: hashlib.sha256(b).hexdigest()
+W = tempfile.mkdtemp(); erg = []; log = []; aktuell = []; sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
 def ok(name, bed, info=""):
+    if not bed and aktuell and aktuell[0].fehler: info += f" · Seitenfehler {aktuell[0].fehler[:2]}"
     erg.append(bool(bed)); print(("BESTANDEN " if bed else "FEHLER    ") + name + (f" · {info}" if info else ""), flush=True)
 
 
@@ -57,8 +58,8 @@ def seite(b, sw="block", uhr=True):
     if sw == "block": ctx.route("**/*", weg)
     else: ctx.route(lambda u: not u.startswith(URL), weg)
     ctx.add_init_script("try{localStorage.setItem('discAck',JSON.stringify({v:'2026-07',t:Date.now()+3e9}))}catch(e){}" + ("" if sw != "block" else "if(navigator.serviceWorker)navigator.serviceWorker.register=function(){return Promise.reject()};"))
-    p = ctx.new_page(); p.ladungen = 0; p.fehler = []
-    p.on("domcontentloaded", lambda *_: setattr(p, "ladungen", p.ladungen + 1)); p.on("pageerror", lambda e: p.fehler.append(str(e)))
+    p = ctx.new_page(); p.ladungen = 0; p.fehler = []; aktuell[:] = [p]
+    p.on("domcontentloaded", lambda *_: setattr(p, "ladungen", p.ladungen + 1)); p.on("pageerror", lambda e: p.fehler.append(str(e)[:120]))
     return ctx, p
 
 # sichtbares Radarbild und Uhrzeit, wie ein Besucher sie sieht
@@ -91,7 +92,7 @@ def reihe(b, name):
     p.evaluate("(n) => { const s = document.querySelector('.js-slider'); s.value = n; s.oninput.call(s); }", len(m["frames"]) - 1); k = bis(lambda: set(p.evaluate(SICHT)) & neu)
     ok(N("B2 Neu gerechnete Prognose mit gleichen Zeiten wird uebernommen"), k and p.ladungen == 1, "sichtbar ist das neue Bild"); ctx.close()
     # fehlendes Bild, Manifest unveraendert: Animation darf nicht haengen bleiben, Abfrage gedrosselt
-    leer(); lege(NEU); m = manifest(); nr = len(m["frames"]) - 3; weg = m["frames"][nr]["file"]; os.rename(f"{W}/{weg}", f"{W}/versteckt"); ctx, p = seite(b); n0 = len(log); p.goto(URL); bis(lambda: p.evaluate(SICHT))
+    leer(); lege(NEU); m = manifest(); nr = max(i for i, f in enumerate(m["frames"]) if f["kind"] == "radar") - 1; weg = m["frames"][nr]["file"]; os.rename(f"{W}/{weg}", f"{W}/versteckt"); ctx, p = seite(b); n0 = len(log); p.goto(URL); bis(lambda: p.evaluate(SICHT))
     bilder, i = gezeigt(p, 25); abfragen = len([x for x in log[n0:] if x.startswith("/frames.json")]); laeuft = max(i) > nr
     os.rename(f"{W}/versteckt", f"{W}/{weg}"); geheilt = bis(lambda: weg[2:] in p.evaluate(SICHT), 40)
     ok(N("B3 Ein Bild fehlt: Animation laeuft weiter, hoechstens eine Zusatzabfrage, Bild erscheint spaeter von selbst"), laeuft and abfragen == 2 and geheilt and p.ladungen == 1 and not p.fehler, f"Abfragen des Manifests {abfragen}"); ctx.close()
