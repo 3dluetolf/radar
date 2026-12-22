@@ -147,6 +147,7 @@
     font-size:10.5px;line-height:14px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.66);
     color:#3c4043;text-decoration:none;white-space:nowrap}
   #fsBtn.show~#osm{left:calc(56px + env(safe-area-inset-left));top:calc(21px + env(safe-area-inset-top))}
+  body.phone #delayWarn.on~#osm{top:calc(76px + env(safe-area-inset-top))}   /* Platz machen fuer den Verzoegerungshinweis */
   /* Installations-Hinweis: dezenter Balken unten, nur Handy, nur einmal, wegklickbar */
   .install-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));
     z-index:1100;display:none;align-items:center;gap:10px;max-width:92vw;
@@ -409,8 +410,8 @@
 </div>
 <div class="toast" id="toast"></div>
 <div class="delaywarn" id="delayWarn"></div>
-<button id="fsBtn" title="Vollbild" aria-label="Vollbild">⛶</button>
 <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+<button id="fsBtn" title="Vollbild" aria-label="Vollbild">⛶</button>
 <div class="install-hint" id="installHint">
   <span id="installText">Als App installieren – mehr Kartenfläche</span>
   <button id="installBtn">Installieren</button>
