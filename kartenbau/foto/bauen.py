@@ -19,6 +19,6 @@ def manifest(name, bis):
     fr = [{'time': w.isoformat(), 'file': fn, 'kind': 'radar' if lo + k <= idx else 'forecast', 'max': mx} for k, (w, fn, mx) in enumerate(teil)]
     json.dump({'bounds': c.BOUNDS_MERC, 'now': fr[idx - lo]['time'], 'v': int(out[idx][0].timestamp()),
                'hail': {'max': 0, 'files': {}, 'cells_by_t': {}}, 'frames': fr, 'zeige': idx - lo}, open(f'seite/frames-{name}.json', 'w'))
-for n, t in [('schweiz', '13:00'), ('oberland', '12:20'), ('interlaken', '12:20'), ('ausland', '07:10'), ('weit', '13:00')]:
+for n, t in [('schweiz', '13:00'), ('oberland', '12:20'), ('interlaken', '12:20'), ('ausland', '07:10'), ('weit', '13:00'), ('freiburg', '13:00'), ('innsbruck', '13:00'), ('berlin', '13:00')]:
     manifest(n, t)
 print(len(out), 'Bilder')

@@ -4,7 +4,8 @@ from playwright.sync_api import sync_playwright
 P = os.environ['PKG']; S = os.path.abspath('seite')
 K = sys.argv[1]                     # Ordner mit karte/{z}/{x}/{y}.webp
 ZIEL = os.path.abspath('fotos'); os.makedirs(ZIEL, exist_ok=True)
-ANS = {'schweiz': (46.80, 8.23, 8, 7), 'oberland': (46.62, 7.95, 10, 10), 'interlaken': (46.686, 7.863, 13, 13), 'ausland': (47.95, 7.90, 9, 9)}
+ANS = {'schweiz': (46.80, 8.23, 8, 7), 'oberland': (46.62, 7.95, 10, 10), 'interlaken': (46.686, 7.863, 13, 13), 'ausland': (47.95, 7.90, 9, 9),
+       'freiburg': (47.995, 7.850, 13, 13), 'innsbruck': (47.268, 11.393, 13, 13), 'berlin': (52.520, 13.405, 11, 11)}
 FONT = ''.join("@font-face{font-family:'Montserrat';font-weight:%s;src:url(http://muster.local/font/%s.woff2) format('woff2')}" % (w, w) for w in (400, 500, 600, 700, 800))
 TYP = {'html': 'text/html', 'js': 'application/javascript', 'css': 'text/css', 'png': 'image/png', 'json': 'application/json', 'woff2': 'font/woff2', 'webp': 'image/webp'}
 PC = dict(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
