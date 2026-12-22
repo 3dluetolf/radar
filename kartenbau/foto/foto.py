@@ -43,7 +43,9 @@ with sync_playwright() as pw:
         pg.screenshot(path=f'{ZIEL}/{name}-{geraet}.jpg', type='jpeg', quality=78, scale='css')
         z = pg.evaluate("""(()=>{var o=document.getElementById('osm'),r=o.getBoundingClientRect(),
             t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-            return {osm:[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)],obenauf:t===o,
+            var f=document.getElementById('fsBtn'),k=f.getBoundingClientRect();
+            return {knopf_ueberdeckt:f.classList.contains('show')&&!(r.right<=k.left||k.right<=r.left||r.bottom<=k.top||k.bottom<=r.top),
+                    osm:[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)],obenauf:t===o,
                     carto:document.documentElement.outerHTML.toLowerCase().indexOf('carto')>=0}})()""")
         print(name, geraet, 'geladen:', len(geladen), 'fehlen:', len(fehlt), fehlt[:3], z, '| blockiert:',
               sorted(set(re.sub(r'(https?://[^/]+).*', r'\1', x) for x in aussen)), fehler[:2])
