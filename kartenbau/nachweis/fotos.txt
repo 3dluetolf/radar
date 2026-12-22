@@ -1,0 +1,12 @@
+Rechenlauf: 51107316639
+schweiz computer geladen: 30 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+oberland computer geladen: 42 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+interlaken computer geladen: 30 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+ausland computer geladen: 35 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+schweiz handy geladen: 10 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+oberland handy geladen: 12 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+interlaken handy geladen: 8 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+ausland handy geladen: 10 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+weit 1920 geladen: 54 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+weit 2560 geladen: 77 fehlen: 0 [] {'osm': [56, 21, 155, 16], 'obenauf': True, 'carto': False} | blockiert: ['https://nominatim.openstreetmap.org'] []
+Kachelanfragen: 48 {'gesteuert': True, 'gespeichert': 21, 'karte': 0, 'seite': True}

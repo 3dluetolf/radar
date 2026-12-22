@@ -1,0 +1,287 @@
+{
+ "gebiet_9_11": [
+  2.6,
+  43.6,
+  12.5,
+  49.5
+ ],
+ "schweiz_12_13": [
+  5.85,
+  45.75,
+  10.6,
+  47.9
+ ],
+ "gebiet_6_8": [
+  -22.5,
+  27.06,
+  39.38,
+  58.81
+ ],
+ "bildschirm_6_8": [
+  2560,
+  1440
+ ],
+ "sekunden": 372,
+ "kerne": 4,
+ "auszug_bytes": {
+  "radar": 677605034,
+  "weit": 37026662
+ },
+ "summe": {
+  "zahl": 27890,
+  "bytes": 140341610,
+  "belegt_4k": 196829184
+ },
+ "stufen": [
+  {
+   "stufe": 6,
+   "faktor": 1,
+   "kachel_x": [
+    28,
+    38
+   ],
+   "kachel_y": [
+    19,
+    26
+   ],
+   "zahl": 88,
+   "bytes": 127812,
+   "belegt_4k": 360448
+  },
+  {
+   "stufe": 6,
+   "faktor": 2,
+   "kachel_x": [
+    28,
+    38
+   ],
+   "kachel_y": [
+    19,
+    26
+   ],
+   "zahl": 88,
+   "bytes": 315406,
+   "belegt_4k": 528384
+  },
+  {
+   "stufe": 7,
+   "faktor": 1,
+   "kachel_x": [
+    61,
+    71
+   ],
+   "kachel_y": [
+    42,
+    48
+   ],
+   "zahl": 77,
+   "bytes": 168080,
+   "belegt_4k": 331776
+  },
+  {
+   "stufe": 7,
+   "faktor": 2,
+   "kachel_x": [
+    61,
+    71
+   ],
+   "kachel_y": [
+    42,
+    48
+   ],
+   "zahl": 77,
+   "bytes": 424550,
+   "belegt_4k": 593920
+  },
+  {
+   "stufe": 8,
+   "faktor": 1,
+   "kachel_x": [
+    128,
+    138
+   ],
+   "kachel_y": [
+    87,
+    93
+   ],
+   "zahl": 77,
+   "bytes": 302288,
+   "belegt_4k": 458752
+  },
+  {
+   "stufe": 8,
+   "faktor": 2,
+   "kachel_x": [
+    128,
+    138
+   ],
+   "kachel_y": [
+    87,
+    93
+   ],
+   "zahl": 77,
+   "bytes": 831968,
+   "belegt_4k": 999424
+  },
+  {
+   "stufe": 9,
+   "faktor": 1,
+   "kachel_x": [
+    259,
+    273
+   ],
+   "kachel_y": [
+    174,
+    186
+   ],
+   "zahl": 195,
+   "bytes": 772842,
+   "belegt_4k": 1204224
+  },
+  {
+   "stufe": 9,
+   "faktor": 2,
+   "kachel_x": [
+    259,
+    273
+   ],
+   "kachel_y": [
+    174,
+    186
+   ],
+   "zahl": 195,
+   "bytes": 2105318,
+   "belegt_4k": 2527232
+  },
+  {
+   "stufe": 10,
+   "faktor": 1,
+   "kachel_x": [
+    519,
+    547
+   ],
+   "kachel_y": [
+    349,
+    373
+   ],
+   "zahl": 725,
+   "bytes": 2760580,
+   "belegt_4k": 4141056
+  },
+  {
+   "stufe": 10,
+   "faktor": 2,
+   "kachel_x": [
+    519,
+    547
+   ],
+   "kachel_y": [
+    349,
+    373
+   ],
+   "zahl": 725,
+   "bytes": 7305998,
+   "belegt_4k": 8790016
+  },
+  {
+   "stufe": 11,
+   "faktor": 1,
+   "kachel_x": [
+    1038,
+    1095
+   ],
+   "kachel_y": [
+    698,
+    747
+   ],
+   "zahl": 2900,
+   "bytes": 8792334,
+   "belegt_4k": 13385728
+  },
+  {
+   "stufe": 11,
+   "faktor": 2,
+   "kachel_x": [
+    1038,
+    1095
+   ],
+   "kachel_y": [
+    698,
+    747
+   ],
+   "zahl": 2900,
+   "bytes": 22220820,
+   "belegt_4k": 28237824
+  },
+  {
+   "stufe": 12,
+   "faktor": 1,
+   "kachel_x": [
+    2114,
+    2168
+   ],
+   "kachel_y": [
+    1425,
+    1461
+   ],
+   "zahl": 2035,
+   "bytes": 6857638,
+   "belegt_4k": 11005952
+  },
+  {
+   "stufe": 12,
+   "faktor": 2,
+   "kachel_x": [
+    2114,
+    2168
+   ],
+   "kachel_y": [
+    1425,
+    1461
+   ],
+   "zahl": 2035,
+   "bytes": 17949252,
+   "belegt_4k": 22048768
+  },
+  {
+   "stufe": 13,
+   "faktor": 1,
+   "kachel_x": [
+    4229,
+    4337
+   ],
+   "kachel_y": [
+    2851,
+    2922
+   ],
+   "zahl": 7848,
+   "bytes": 20169690,
+   "belegt_4k": 36737024
+  },
+  {
+   "stufe": 13,
+   "faktor": 2,
+   "kachel_x": [
+    4229,
+    4337
+   ],
+   "kachel_y": [
+    2851,
+    2922
+   ],
+   "zahl": 7848,
+   "bytes": 49237034,
+   "belegt_4k": 65478656
+  }
+ ],
+ "quellkacheln_ohne_daten": {
+  "6": 0,
+  "7": 0,
+  "8": 0,
+  "9": 0,
+  "10": 0,
+  "11": 0,
+  "12": 0,
+  "13": 0
+ }
+}
