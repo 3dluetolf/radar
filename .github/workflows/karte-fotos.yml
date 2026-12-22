@@ -1,0 +1,51 @@
+# Bildschirmfotos der Seite mit den zuletzt gerechneten Kacheln (GitHub laeuft, weil die Ergebnisdatei von
+# aussen nicht ueberall abrufbar ist). Nur die Fotos und Messwerte kommen in den Zweig. Keine Secrets.
+name: Hintergrundkarte Fotos
+
+on:
+  push:
+    branches: [entwicklung/radar-karte-01]
+    paths: ["kartenbau/foto/**", ".github/workflows/karte-fotos.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  fotos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Karte aus dem letzten Rechenlauf holen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list --workflow karte.yml --branch "$GITHUB_REF_NAME" --status success -L 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$id" -n radar-hintergrundkarte -D "$RUNNER_TEMP/karte"
+          echo "Rechenlauf: $id" > "$RUNNER_TEMP/lauf.txt"
+      - name: Testseite bauen und fotografieren
+        run: |
+          pip install -q -r requirements.txt playwright
+          playwright install --with-deps chromium >/dev/null
+          mkdir -p "$RUNNER_TEMP/pkg" kartenbau/nachweis
+          (cd "$RUNNER_TEMP/pkg" && npm pack -q leaflet@1.9.4 @fontsource/montserrat >/dev/null \
+            && for f in *.tgz; do d=${f%-*}; mkdir -p "$d" && tar xzf "$f" -C "$d"; done)
+          export REPO="$GITHUB_WORKSPACE" PKG="$RUNNER_TEMP/pkg"
+          n="$GITHUB_WORKSPACE/kartenbau/nachweis"
+          mkdir "$RUNNER_TEMP/seite" && cd "$RUNNER_TEMP/seite"
+          python "$REPO/kartenbau/foto/bauen.py"
+          cp "$RUNNER_TEMP/lauf.txt" "$n/fotos.txt"
+          python "$REPO/kartenbau/foto/foto.py" "$RUNNER_TEMP/karte" | tee -a "$n/fotos.txt"
+          python "$REPO/kartenbau/foto/swtest.py" | tee -a "$n/fotos.txt"
+          cp fotos/*.jpg "$RUNNER_TEMP/karte/messung.json" "$RUNNER_TEMP/karte/auszug.txt" "$n/"
+      - name: Fotos in den Zweig schreiben
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kartenbau/nachweis
+          git commit -qm "Hintergrundkarte: Fotos und Messwerte"
+          git pull -q --rebase && git push -q
