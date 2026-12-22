@@ -1,8 +1,8 @@
-== https://docs.protomaps.com/basemaps/downloads (2026-12-22T15:35:57Z)
+== https://docs.protomaps.com/basemaps/downloads (2026-12-22T16:03:51Z)
 The Protomaps Basemap is a general purpose vector base map - city labels, roads, water features and other essential location context derived from OpenStreetMap. It&#39;s available as a single PMTiles archive, distributed as an Open Database License Produced Work (OpenStreetMap attribution required)
 PagerPrevious pageServerNext pageBasemap LayersAn open source mapping system released under the BSD and ODbL licenses.
 window.__VP_HASH_MAP__=JSON.parse("{\"basemaps_build.md\":\"B-caV0L6\",\"basemaps_downloads.md\":\"72IPVTGm\",\"basemaps_flavors.md\":\"AjjY89HO\",\"basemaps_layers.md\":\"z5mFpmjX\",\"basemaps_layers_v2.md\":\"BlVtMX8q\",\"basemaps_leaflet.md\":\"BfAiVE1U\",\"basemaps_localization.md\":\"D4AHUvIz\"
-== https://www.openstreetmap.org/copyright (2026-12-22T15:35:57Z)
+== https://www.openstreetmap.org/copyright (2026-12-22T16:03:51Z)
 Copyright and License | OpenStreetMap
 Copyright and License
 OpenStreetMap licensing
