@@ -1,0 +1,53 @@
+# =============================================================================
+# RUECKFALLFASSUNG von inca.yml. NICHT AKTIV: GitHub startet nur Dateien in .github/workflows/.
+# Einsatz: Inhalt nach .github/workflows/inca.yml uebernehmen (nur mit Gregors Ja). docs/HOCHLADEN.md
+#
+# Ablauf: cron-job.org stoesst diesen Workflow ueber die GitHub-API an
+# (workflow_dispatch). GitHub baut mit build.py den Ordner ./site/, und
+# rueckfall/rueckfall_hochladen.py laedt ihn per SFTP auf METAhost. Beschreibung: docs/HOCHLADEN.md
+# =============================================================================
+
+name: INCA Radar aktualisieren
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inca-build
+  cancel-in-progress: false           # laufender Build wird nicht abgebrochen: es gibt immer nur einen Schreiber
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Abhaengigkeiten installieren
+        run: pip install -r requirements.txt
+
+      - name: Radardaten holen und Karten bauen
+        env:
+          METEOFRANCE_TOKEN: ${{ secrets.METEOFRANCE_TOKEN }}
+        run: python build.py
+
+      # Hochladen mit dem Programm «sftp». Kein mirror, kein --delete, Hostschluessel zwingend geprueft.
+      - name: Per SFTP auf METAhost laden
+        timeout-minutes: 8
+        env:
+          FTP_SERVER:       ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME:     ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD:     ${{ secrets.FTP_PASSWORD }}
+          SFTP_PORT:        ${{ secrets.SFTP_PORT }}          # optional; leer -> 2121 (METANET-Standard)
+          SFTP_KNOWN_HOSTS: ${{ vars.SFTP_KNOWN_HOSTS }}      # genau eine Zeile: [host]:port ssh-ed25519 ...
+        run: python -u rueckfall/rueckfall_hochladen.py

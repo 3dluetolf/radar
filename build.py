@@ -18,7 +18,7 @@ Aufruf:
 Ausgabe in ./site/: index.html, frames.json, r*.png (Radar), f*.png (Vorhersage).
 Quellen: MeteoSchweiz (OGD) und Deutscher Wetterdienst (CC BY 4.0).
 """
-import os, sys, glob, json, math, shutil, tempfile, datetime as dt
+import os, sys, glob, json, math, shutil, hashlib, subprocess, tempfile, datetime as dt
 import warnings
 warnings.filterwarnings("ignore", message="Mean of empty slice")
 warnings.filterwarnings("ignore", message="invalid value encountered")
@@ -172,6 +172,49 @@ def _clean():
     os.makedirs(OUT, exist_ok=True)
     for f in glob.glob(os.path.join(OUT, "*.png")):
         os.remove(f)
+    shutil.rmtree(os.path.join(OUT, "g"), ignore_errors=True)   # Bilder mit Pruefsumme im Namen (siehe _inhaltsnamen)
+
+
+def _sha256(pfad):
+    with open(pfad, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _inhaltsnamen(namen):
+    """Verschiebt die fertigen Kartenbilder nach g/ und haengt die Pruefsumme des Inhalts an den Namen.
+    Gleicher Name heisst damit immer gleicher Inhalt: Ein veroeffentlichtes Bild wird nie ueberschrieben.
+    Rueckgabe: {alter Name: neuer Name}. Muss NACH der letzten Aenderung an den Bildern laufen."""
+    os.makedirs(os.path.join(OUT, "g"), exist_ok=True)
+    neu = {}
+    for n in sorted(set(namen)):
+        ziel = f"g/{n[:-len('.png')]}_{_sha256(os.path.join(OUT, n))}.png"
+        os.replace(os.path.join(OUT, n), os.path.join(OUT, ziel))
+        neu[n] = ziel
+    return neu
+
+
+def _feste_dateien():
+    """{Name: Pruefsumme} aller uebrigen Dateien in site/. veroeffentlichen.py uebertraegt nur geaenderte."""
+    out = {}
+    for ordner, _, dateien in os.walk(OUT):
+        for d in dateien:
+            n = os.path.relpath(os.path.join(ordner, d), OUT).replace(os.sep, "/")
+            if n != "frames.json" and not n.startswith("g/"):
+                out[n] = _sha256(os.path.join(OUT, n))
+    return dict(sorted(out.items()))
+
+
+def _codenummer(codever):
+    """Zehnstellige Nummer des CODE-Stands: Zeit des Commits (JJMMTThhmm, Schweizer Zeit).
+    Frueher war es die Bauzeit. Seit jede geaenderte Datei wirklich uebertragen wird, waere sw.js damit bei
+    jedem 5-Minuten-Lauf neu, und jede offene App wuerde sich staendig neu laden. Ohne Git: aus der Codeversion."""
+    try:
+        from zoneinfo import ZoneInfo
+        ct = subprocess.run(["git", "-C", c.HERE, "log", "-1", "--format=%ct"], capture_output=True, text=True,
+                            check=True, timeout=10).stdout.strip()
+        return dt.datetime.fromtimestamp(int(ct), ZoneInfo("Europe/Zurich")).strftime("%y%m%d%H%M")
+    except Exception:
+        return f"{int(codever, 16) % 10**10:010d}"
 
 
 def build(local_radar=None, local_fc=None, local_icon_dir=None):
@@ -496,6 +539,13 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
     print(f"Karten-PNGs auf Web Mercator umprojiziert: {_done} "
           f"in {(dt.datetime.now()-_tw).total_seconds():.0f}s")
 
+    # Erst jetzt sind die Bilder fertig: Pruefsumme in den Namen, Verweise nachfuehren.
+    _neu = _inhaltsnamen([os.path.basename(p) for p in _todo])
+    frames = [dict(fr, file=_neu[fr["file"]]) for fr in frames if fr["file"] in _neu]
+    hail_files = {t: _neu[f] for t, f in hail_files.items() if f in _neu}
+    if not frames:
+        raise SystemExit("Keine Kartenbilder vorhanden.")
+
     frames.sort(key=lambda fr: fr["time"])
     # Code-Version: Hash der QUELLdateien (nicht der Buildnummer!). Aendert sich nur, wenn wirklich
     # Code deployt wurde - nicht bei jedem 5-Minuten-Datenlauf. Die laufende App vergleicht diesen
@@ -519,15 +569,8 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
                  "cells_by_t": hail_cells_by_t},   # Hagelzellen PRO Zeit: [lat_c,lon_c,POH%,lat_max,lon_max]; Hinweis folgt dem Frame
         "frames": frames,
     }
-    json.dump(manifest, open(os.path.join(OUT, "frames.json"), "w"))
-    # index.html kopieren und dabei den Build-Platzhalter durch eine kompakte Zahlenfolge
-    # (YYYYMMDDHHMM, Schweizer Zeit) ersetzen - dient als eindeutige Build-Kennung.
-    try:
-        from zoneinfo import ZoneInfo
-        _bnow = dt.datetime.now(dt.timezone.utc).astimezone(ZoneInfo("Europe/Zurich"))
-    except Exception:
-        _bnow = dt.datetime.now(dt.timezone.utc)
-    _bnum = _bnow.strftime("%y%m%d%H%M")
+    # index.html kopieren und dabei den Platzhalter durch die Nummer des Code-Stands ersetzen.
+    _bnum = _codenummer(_codever)
     with open(os.path.join(c.HERE, "index.html"), "r", encoding="utf-8") as _f:
         _html = _f.read()
     _html = _html.replace("__BUILDNUM__", _bnum).replace("__CODEVER__", _codever)
@@ -548,8 +591,8 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
         _sp = os.path.join(c.HERE, _sf)
         if os.path.exists(_sp):
             shutil.copyfile(_sp, os.path.join(OUT, _sf)); _aux.append(_sf)
-    # sw.js NICHT nur kopieren, sondern die Buildnummer einsetzen: dadurch aendert sich die Datei bei
-    # jedem Deploy -> der Browser sieht einen neuen Service Worker -> die installierte PWA aktualisiert
+    # sw.js NICHT nur kopieren, sondern die Codenummer einsetzen: dadurch aendert sich die Datei bei
+    # jedem neuen Code-Stand (nicht bei jedem Datenlauf) -> der Browser sieht einen neuen Service Worker -> die installierte PWA aktualisiert
     # sich selbst. Ohne diesen Stempel blieb sw.js bei reinen index.html-Aenderungen byte-gleich und
     # die App musste von Hand beendet und neu gestartet werden.
     _swp = os.path.join(c.HERE, "sw.js")
@@ -559,6 +602,10 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
         with open(os.path.join(OUT, "sw.js"), "w", encoding="utf-8") as _f:
             _f.write(_sw.replace("__BUILDNUM__", _bnum))
         _aux.append("sw.js")
+    # Manifest ganz zuletzt: Es nennt die Pruefsummen aller festen Dateien.
+    manifest["dateien"] = _feste_dateien()
+    with open(os.path.join(OUT, "frames.json"), "w") as _f:
+        json.dump(manifest, _f)
     print("Mitkopiert ins site/:", ", ".join(_aux) if _aux else "(keine Zusatzdateien gefunden!)")
     shutil.rmtree(tmp, ignore_errors=True)
     _lap("Build gesamt")

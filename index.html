@@ -1205,8 +1205,8 @@
   function imgOf(i){return imgFor(frames[i]._url);}
   function whenReady(i,cb){
     var im=imgOf(i);
-    if(_ready(im)){cb();return;}
-    var h=function(){im.removeEventListener('load',h);im.removeEventListener('error',h);cb();};
+    if(_ready(im)){cb(true);return;}
+    var h=function(){im.removeEventListener('load',h);im.removeEventListener('error',h);cb(_ready(im));};
     im.addEventListener('load',h);im.addEventListener('error',h);
   }
   function show(i){                                      // Frame i zeigen, Rest ausblenden
@@ -1228,9 +1228,9 @@
       d.style.left=((i+0.5)/frames.length*100)+'%';
     });
     if(frames[i+1])imgOf(i+1);if(frames[i-1])imgOf(i-1);  // Nachbarn vorladen
-    whenReady(i,function(){                                // Bild erst einblenden, wenn geladen -> altes bleibt bis dahin sichtbar
+    whenReady(i,function(ok){                              // Bild erst einblenden, wenn geladen -> altes bleibt bis dahin sichtbar
       if(idx!==i)return;                                   // inzwischen weitergeschaltet -> verwerfen
-      ov(i).setOpacity(0.9);
+      if(ok)ov(i).setOpacity(0.9);                         // fehlt das Bild: leer statt eines falschen Bildes
       overlays.forEach(function(o,j){if(o&&j!==i)o.setOpacity(0)});
       updateHail();                                        // Hagel-Layer synchron zum sichtbaren Frame
     });
@@ -1311,8 +1311,11 @@
   }
   // Manifest anwenden: Overlays neu aufbauen, Zeitleiste setzen, Start waehlen
   function apply(data){
-    if(data.frames.map(function(f){return f.time}).join()===refId) return;  // unveraendert -> nichts tun
-    refId=data.frames.map(function(f){return f.time}).join();
+    // Vergleich mit Dateinamen (tragen die Pruefsumme des Inhalts), Hagel, Pfad und Grenzen - nicht nur mit
+    // den Zeiten: Eine neu gerechnete Prognose hat dieselben Zeiten, aber andere Bilder.
+    var id=JSON.stringify([data.frames.map(function(f){return [f.time,f.file];}),data.hail,data.tile_base,data.bounds]);
+    if(id===refId) return;                                                  // unveraendert -> nichts tun
+    refId=id;
     clearOverlays();
     bounds=data.bounds;
     bS=bounds[0][0];bW=bounds[0][1];bN=bounds[1][0];bE=bounds[1][1];        // Kartengrenzen merken
@@ -1367,7 +1370,7 @@
   }
   function fail(msg){if(frames.length)return;document.getElementById('loadtext').innerHTML="⚠️ "+msg;}
   // Manifest laden (immer cache-frei: ?Zeitstempel + no-store)
-  var _lastLoad=0;
+  var _lastLoad=0, _lastHeal=0;
   var CODEVER='__CODEVER__';                                   // eigener Code-Stand (beim Build eingesetzt)
   function checkCodeVersion(d){
     // Neue Version deployt? Dann selbst neu laden - unabhaengig vom Service Worker, dessen
@@ -1386,6 +1389,13 @@
       .then(function(r){return r.ok?r.json():r.json().then(function(j){throw new Error(j.error||('HTTP '+r.status))});})
       .then(function(d){checkCodeVersion(d); if(d.frames&&d.frames.length)apply(d);else fail('Keine Daten verfügbar.');})
       .catch(function(e){fail((e&&e.message)||'Daten konnten nicht geladen werden.');});
+  }
+  // Ein Bild liess sich nicht laden (z.B. inzwischen durch einen neueren Stand abgeloest und aufgeraeumt):
+  // Fehlversuch vergessen, damit das Bild neu angefragt wird, und das Manifest neu holen (hoechstens 1x pro Minute).
+  function imageFailed(url){
+    delete _imgs[url];
+    frames.forEach(function(f,i){ if(f._url===url && overlays[i]){ map.removeLayer(overlays[i]); overlays[i]=null; } });
+    if(Date.now()-_lastHeal >= 60*1000){ _lastHeal=Date.now(); load(); }
   }
   load(); setInterval(load,5*60*1000); setInterval(updateStamp,30*1000);
   // Rueckkehr aus dem Hintergrund: iOS friert Timer in der installierten PWA ein, der 5-Minuten-Poll
@@ -1420,7 +1430,7 @@
     if(k===0)return '< '+(''+SCALE_JS[0][0]).replace('.',',')+' mm/h';if(hi>=1e9)return '> '+lo+' mm/h';
     return (''+lo).replace('.',',')+'–'+(''+hi).replace('.',',')+' mm/h';}
   var _cv=document.createElement('canvas'),_ctx=_cv.getContext('2d',{willReadFrequently:true}),_imgs={};
-  function imgFor(url){if(_imgs[url])return _imgs[url];var im=new Image();im.onload=function(){updateReadout();};im.src=url;_imgs[url]=im;return im;}
+  function imgFor(url){if(_imgs[url])return _imgs[url];var im=new Image();im.onload=function(){updateReadout();};im.onerror=function(){imageFailed(url);};im.src=url;_imgs[url]=im;return im;}
   function samplePix(im,ll){                                     // Farbklasse eines Datenbilds am Punkt
     if(ll.lng<bW||ll.lng>bE||ll.lat<bS||ll.lat>bN)return undefined; // ausserhalb der Karte
     if(!im.complete||!im.naturalWidth)return undefined;

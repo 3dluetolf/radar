@@ -31,7 +31,11 @@ Bei Darstellungsfehlern Pixelpositionen im Screenshot messen, nicht schätzen.
 
 ## `frames.json`
 
-Erzeugt von `build.py`. Felder: `source`, `bounds`, `now`, `v` (Cache-Buster), `code` (Stand von `index.html` und `sw.js`), `hail`, `frames`.
+Erzeugt von `build.py`. Felder: `source`, `bounds`, `now`, `v` (Cache-Buster), `code` (Stand von `index.html` und `sw.js`), `hail`, `frames`, `dateien` (Prüfsummen aller festen Dateien, für `veroeffentlichen.py`).
+
+Die Bildnamen tragen die Prüfsumme des Inhalts (`g/r_20261222T0800Z_<SHA-256>.png`). Gleicher Name heisst gleicher Inhalt.
+
+`__BUILDNUM__` ist die Zeit des Commits, nicht die Bauzeit. Sonst änderte sich `sw.js` bei jedem 5-Minuten-Lauf, und offene Apps würden sich ständig neu laden.
 
 `hail`: `max`, `files`, `cells_by_t` (je Zeitpunkt `[lat_c, lon_c, POH %, lat_max, lon_max]`).
 

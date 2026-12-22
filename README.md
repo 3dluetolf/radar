@@ -15,10 +15,11 @@ cron-job.org (alle 5 min, UTC-Minuten 4,9,14,…)
 GitHub Actions (.github/workflows/inca.yml)
       │  python build.py
       ▼
-   ./site/   (index.html, places.js, peaks.js, fplaces.js,
-      │       frames.json, r_*.png Radar, f_*.png Prognose)
+   ./site/   (index.html, places.js, peaks.js, fplaces.js, frames.json,
+      │       g/r_*.png Radar, g/f_*.png Prognose, g/h_*.png Hagel)
+      │  python veroeffentlichen.py
       ▼
-SFTP (lftp+sshpass, METANET Port 2121)  →  eigermaker.ch/radar
+SFTP (METANET Port 2121)  →  eigermaker.ch/radar
 ```
 
 ### Vergangenheit (Radar)
@@ -45,6 +46,9 @@ wenigstens das Radar publiziert.
 |---|---|
 | `build.py` | Orchestrierung: Radar holen, Modelle holen, Bilder + `frames.json` nach `site/` |
 | `inca_core.py` | Kernfunktionen: STAC/WCS‑Abrufe, ODIM/NetCDF/GRIB‑Leser, Reprojektion, Einfärbung |
+| `veroeffentlichen.py` | Hochladen per SFTP, Umschalten erst am Schluss: [docs/HOCHLADEN.md](docs/HOCHLADEN.md) |
+| `requirements-upload.txt` | Bibliothek fürs Hochladen, feste Fassungen mit Prüfsummen |
+| `rueckfall/` | Rückfallfassung des Hochladens, nicht aktiv |
 | `index.html` | Viewer (Leaflet, eine Datei): Animation, Zeitleiste, Labels, Punkt‑Anzeige |
 | `places.js` | Kartendaten: `PLACES` (~4000 CH‑Orte, GeoNames), `CH_BORDER`, `CITIES` (kuratierte Städte inkl. Auslands‑Exonyme), `LAKES` |
 | `peaks.js` | `PEAKS`: kuratierte Gipfel mit Höhe + Bekanntheitswert (aus GeoNames präzisiert) |
@@ -64,9 +68,12 @@ wenigstens das Radar publiziert.
 | `FTP_SERVER` | SFTP‑Host (z. B. `xxx.metanet.ch`) |
 | `FTP_USERNAME` | **Systembenutzer** des Hostings (SFTP geht nur mit diesem) |
 | `FTP_PASSWORD` | dessen Passwort |
-| `FTP_SERVER_DIR` | Zielverzeichnis, z. B. `eigermaker.ch/radar` |
+| `FTP_SERVER_DIR` | wird nicht mehr gebraucht; das Ziel `eigermaker.ch/radar` steht fest im Programm |
 | `SFTP_PORT` | optional; leer = 2121 (METANET‑Standard) |
 | `METEOFRANCE_TOKEN` | API‑Token für den AROME‑WCS |
+
+Dazu die **Variable** (nicht Secret) `SFTP_KNOWN_HOSTS`: genau eine Zeile `[host]:port ssh-ed25519 …`
+(bei Port 22 nur `host`). Fehlt sie oder passt sie nicht, wird nichts hochgeladen.
 
 Voraussetzung bei METANET/Plesk: SSH‑Zugriff aktiviert
 (Websites & Domains → Webhosting‑Zugang → `/bin/bash (chrooted)`).
