@@ -42,6 +42,7 @@ jobs:
       #  * eine Verbindung, sequentiell; laedt nur GEAENDERTE Dateien (mirror --ignore-time)
       #  * bei Abbruch reconnectet lftp hartnaeckig; zusaetzlich aeussere Wiederhol-Schleife (6x)
       #  * frames.json wird immer frisch nachgeschoben (gleiche Groesse, neuer Inhalt pro Build)
+      #  * karte/ (Hintergrundkarte, einmalig von Hand geladen) ist vom Abgleich ausgenommen: nie loeschen!
       - name: Per SFTP auf METAhost laden
         env:
           FTP_SERVER:     ${{ secrets.FTP_SERVER }}
@@ -63,7 +64,7 @@ jobs:
                 open -u \"$FTP_USERNAME\",\"$FTP_PASSWORD\" -p $PORT sftp://$FTP_SERVER; \
                 cd \"$FTP_SERVER_DIR\"; \
                 echo '--- Uebertrage geaenderte Dateien:'; \
-                mirror -R -v --ignore-time --delete ./site/ .; \
+                mirror -R -v --ignore-time --delete --exclude ^karte/ ./site/ .; \
                 put ./site/frames.json; \
                 echo '--- Upload abgeschlossen.'; \
                 bye"

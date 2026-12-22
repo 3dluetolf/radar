@@ -142,6 +142,11 @@
     background:var(--panel);backdrop-filter:blur(8px);box-shadow:var(--shadow);cursor:pointer;
     font-size:17px;color:var(--ink);place-items:center}
   #fsBtn.show{display:grid}
+  /* Quellenangabe der Hintergrundkarte: immer sichtbar oben links, neben dem Vollbild-Knopf falls vorhanden */
+  #osm{position:absolute;left:calc(10px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));z-index:450;
+    font-size:10.5px;line-height:14px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.66);
+    color:#3c4043;text-decoration:none;white-space:nowrap}
+  #fsBtn.show~#osm{left:calc(56px + env(safe-area-inset-left));top:calc(21px + env(safe-area-inset-top))}
   /* Installations-Hinweis: dezenter Balken unten, nur Handy, nur einmal, wegklickbar */
   .install-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));
     z-index:1100;display:none;align-items:center;gap:10px;max-width:92vw;
@@ -405,6 +410,7 @@
 <div class="toast" id="toast"></div>
 <div class="delaywarn" id="delayWarn"></div>
 <button id="fsBtn" title="Vollbild" aria-label="Vollbild">⛶</button>
+<a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
 <div class="install-hint" id="installHint">
   <span id="installText">Als App installieren – mehr Kartenfläche</span>
   <button id="installBtn">Installieren</button>
@@ -418,6 +424,7 @@
     <p>Modell ICON-D2: <a href="https://www.dwd.de/DE/leistungen/opendata/opendata.html" target="_blank" rel="noopener">Quelle: Deutscher Wetterdienst (DWD)</a> — <a href="https://www.dwd.de/DE/service/rechtliche_hinweise/rechtliche_hinweise_node.html" target="_blank" rel="noopener">GeoNutzV / CC BY 4.0</a>.</p>
     <p>Modell AROME: <a href="https://donneespubliques.meteofrance.fr" target="_blank" rel="noopener">Quelle: Météo-France</a> — <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence" target="_blank" rel="noopener">Licence Ouverte (Etalab)</a>.</p>
     <p>Kartendaten: Grenzen, Seen &amp; Flüsse aus <a href="https://www.naturalearthdata.com" target="_blank" rel="noopener">Natural Earth</a> (Public Domain); Orte aus <a href="https://www.geonames.org" target="_blank" rel="noopener">GeoNames</a> (CC BY 4.0).</p>
+    <p>Hintergrundkarte: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>, Daten unter der <a href="https://opendatacommons.org/licenses/odbl/" target="_blank" rel="noopener">Open Database License (ODbL)</a>; Auszug von <a href="https://protomaps.com" target="_blank" rel="noopener">Protomaps</a>, Kartenbilder selbst gezeichnet.</p>
     <p class="licnote">Die Datenquellen unterstützen diesen Dienst nicht und stehen in keiner Verbindung zu ihm.</p>
     </div>
     <div class="disc-actions"><button class="disc-ok" id="licOk" type="button">Ok</button></div>
@@ -472,7 +479,7 @@
       <div class="scalelabels"><span>0.3</span><span>1</span><span>5</span><span>20</span><span>50+</span></div>
       <div class="scale-slim-ends"><span>leicht</span><span>stark</span></div>
     </div>
-    <div class="dockcredit"><a href="#" class="js-disc warnline">Keine amtliche Warnung</a><span class="credit-txt"> · © OpenStreetMap, © CARTO · </span><a href="#" id="licLink2" class="js-lic">Daten &amp; Lizenzen</a><span class="appver">__BUILDNUM__</span></div>
+    <div class="dockcredit"><a href="#" class="js-disc warnline">Keine amtliche Warnung</a><span class="credit-txt"> · © OpenStreetMap · </span><a href="#" id="licLink2" class="js-lic">Daten &amp; Lizenzen</a><span class="appver">__BUILDNUM__</span></div>
   </div>
   <div class="ls-body">
     <div class="ls-head ls-x">
@@ -512,7 +519,7 @@
 <div class="ls-info-pop" id="lsInfoPop" hidden>
   <button class="ls-info-close js-lsinfo-close" type="button" aria-label="Schließen">×</button>
   <div><a href="#" class="js-disc warnline">Keine amtliche Warnung</a></div>
-  <div>© OpenStreetMap, © CARTO</div>
+  <div>© OpenStreetMap</div>
   <div><a href="#" class="js-lic">Daten &amp; Lizenzen</a></div>
 </div>
 <div class="loading" id="loading"><div class="errbox" id="loadtext"><div class="spinner"></div>Daten werden geladen…</div></div>
@@ -913,8 +920,8 @@
     },650);
   }
   map.attributionControl.setPrefix(false);
-  var LIGHT="https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png";
-  var base=L.tileLayer(LIGHT,{attribution:'© OpenStreetMap, © CARTO · <a href="#" id="licLink">Daten &amp; Lizenzen</a>',maxZoom:19}).addTo(map);
+  var LIGHT="karte/{z}/{x}/{y}{r}.webp";   // eigene Hintergrundkarte auf dem eigenen Webspace
+  var base=L.tileLayer(LIGHT,{attribution:'© OpenStreetMap · <a href="#" id="licLink">Daten &amp; Lizenzen</a>',maxZoom:19}).addTo(map);
   // Hintergrund-Label-Ebene: zwischen Basiskarte (tilePane 200) und Niederschlag (overlayPane 400).
   // Enthaelt Seen- UND Gipfel-Labels -> beide wirken wie Teil der Karte, der Niederschlag liegt darueber.
   // (Basiskarten-Labelschichten sind bewusst komplett abgeschaltet: jede Ausstanzung erzeugte

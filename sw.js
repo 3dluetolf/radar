@@ -23,7 +23,9 @@ self.addEventListener('fetch', function(e){
   const req = e.request;
   if(req.method !== 'GET'){ return; }                        // nur GET cachen
   const url = new URL(req.url);
-  if(url.origin !== self.location.origin){ return; }         // fremde Hosts (Kartenkacheln, CDN) nicht anfassen
+  if(url.origin !== self.location.origin){ return; }         // fremde Hosts (CDN) nicht anfassen
+  // Hintergrundkarte nicht in den App-Speicher legen (Zehntausende Bilder); der normale Browser-Cache reicht.
+  if(url.pathname.indexOf('/karte/') >= 0){ return; }
 
   // Navigations (die HTML-Huelle) IMMER frisch vom Server holen und den HTTP-Cache umgehen (cache:'reload').
   // Sonst kann iOS-Safari den network-first-fetch aus seinem eigenen HTTP-Cache bedienen -> App bleibt alt.

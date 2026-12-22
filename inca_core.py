@@ -43,7 +43,7 @@ DST_CRS = CRS.from_epsg(4326)
 BOUNDS = [[DST_S, DST_W], [DST_N, DST_E]]              # fuer Leaflet (imageOverlay)
 
 # ---- Karten-Ausgabe: Web Mercator (EPSG:3857) --------------------------------
-# Die Verarbeitung laeuft intern komplett in EPSG:4326 (Plattkarte). Leaflet/CARTO
+# Die Verarbeitung laeuft intern komplett in EPSG:4326 (Plattkarte). Leaflet und die Hintergrundkarte
 # sind aber Web Mercator -> ein 4326-Bild wuerde beim imageOverlay linear in die
 # Mercator-Box gestreckt und der Inhalt um ~10 km nach Norden verschoben. Darum werden
 # die FERTIGEN Karten-PNGs (Radar/Vorhersage/Hagel) am Schluss auf Mercator umprojiziert.

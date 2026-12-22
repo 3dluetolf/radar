@@ -478,7 +478,7 @@ def build(local_radar=None, local_fc=None, local_icon_dir=None):
     if not frames:
         raise SystemExit("Keine Bilder erzeugt (Radar und Prognose beide fehlgeschlagen).")
 
-    # Karten-PNGs auf Web Mercator umprojizieren (Leaflet/CARTO sind Mercator; 4326-Bilder wuerden
+    # Karten-PNGs auf Web Mercator umprojizieren (Leaflet und die Hintergrundkarte sind Mercator; 4326-Bilder wuerden
     # sonst ~10 km nach Norden verschoben). MUSS nach der Vorschau laufen (die nutzt ein 4326-Radarbild).
     _mapfiles = [fr["file"] for fr in frames]
     _mapfiles += list(hail_files.values()) if isinstance(hail_files, dict) else (hail_files or [])
