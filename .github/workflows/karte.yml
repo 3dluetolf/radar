@@ -1,0 +1,57 @@
+# Rechnet die Hintergrundkarte des Regenradars (alle Bilder) und stellt sie als Ergebnisdatei des Laufs bereit.
+# Keine Secrets, kein Upload auf einen Webserver. Die Bilder werden nicht ins Repository geschrieben.
+# Zum Erneuern von Hand starten (erst moeglich, wenn die Datei auf main liegt).
+name: Hintergrundkarte rechnen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [entwicklung/radar-karte-01]
+    paths: ["kartenbau/*.py", ".github/workflows/karte.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rechnen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Werkzeuge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y libcairo2 >/dev/null
+          pip install -q "pmtiles==3.*" "mapbox-vector-tile==2.*" cairocffi pillow
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --output pm.tgz
+          tar xzf pm.tgz pmtiles
+      - name: Auszuege holen und Karte rechnen
+        run: |
+          cd kartenbau
+          mkdir -p ergebnis
+          for i in 0 1 2 3 4 5 6 7; do
+            d=$(date -u -d "-$i day" +%Y%m%d)
+            if curl -sfI "https://build.protomaps.com/$d.pmtiles" >/dev/null; then break; fi
+            d=""
+          done
+          test -n "$d"
+          echo "Ausgabe: https://build.protomaps.com/$d.pmtiles" | tee ergebnis/auszug.txt
+          ../pmtiles extract "https://build.protomaps.com/$d.pmtiles" ../radar.pmtiles \
+            --bbox=2.6,43.6,12.5,49.5 --maxzoom=12
+          ../pmtiles extract "https://build.protomaps.com/$d.pmtiles" ../weit.pmtiles \
+            --bbox="$(python3 rendern.py --gebiet-weit)" --maxzoom=7
+          ../pmtiles show ../radar.pmtiles >> ergebnis/auszug.txt
+          python3 rendern.py ../radar.pmtiles ../weit.pmtiles
+          cat ergebnis/messung.json
+      - name: Karte als Ergebnisdatei bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: radar-hintergrundkarte
+          path: kartenbau/ergebnis/
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
