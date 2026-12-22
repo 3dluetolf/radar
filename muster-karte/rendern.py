@@ -9,6 +9,7 @@ import collections, gzip, io, json, math, multiprocessing as mp, os, sys, time
 
 import cairocffi as cairo
 import mapbox_vector_tile
+import numpy as np
 from PIL import Image
 from pmtiles.reader import MmapSource, Reader
 
@@ -27,7 +28,7 @@ ANSICHTEN = {
 
 FARBE = {                                    # eigener Stil, bewusst zurueckhaltend
     "wasser": "#ccd8df", "ufer": "#b6c8d3", "land": "#f6f5f1",
-    "wald": "#e4ead9", "siedlung": "#e9e6e1", "gletscher": "#fafcff",
+    "wald": "#e4ead9", "siedlung": "#e9e6e1", "gletscher": "#ffffff",
     "strasse_fein": "#dcd8d1", "rand": "#d5d0c7", "strasse": "#ffffff",
     "bahn": "#d6d3cf", "grenze_land": "#a39dab", "grenze_kanton": "#c2bdc8",
 }
@@ -220,18 +221,29 @@ def feste_palette():
             m = tuple(round(x[k] + (y[k] - x[k]) * anteil) for k in range(3))
             if len(farben) < 128 and all(max(abs(m[k] - f[k]) for k in range(3)) >= 5 for f in farben):
                 farben.append(m)
-    bild = Image.new("P", (1, 1))
-    bild.putpalette([v for f in farben for v in f])
-    return bild
+    return farben
 
 
 PALETTE = feste_palette()
+PAL_NP = np.array(PALETTE, dtype=np.int32)
+
+
+def quantisiere(bild):
+    """Jede Farbe exakt auf die naechste Palettenfarbe (Pillow rundet dabei zu grob)."""
+    a = np.asarray(bild, dtype=np.int32)
+    schluessel = (a[..., 0] << 16) | (a[..., 1] << 8) | a[..., 2]
+    u, zurueck = np.unique(schluessel.ravel(), return_inverse=True)
+    farben = np.stack([u >> 16, (u >> 8) & 255, u & 255], 1)
+    index = ((farben[:, None, :] - PAL_NP[None]) ** 2).sum(2).argmin(1).astype(np.uint8)
+    out = Image.frombytes("P", bild.size, index[zurueck].tobytes())
+    out.putpalette([v for f in PALETTE for v in f])
+    return out
 
 
 def kodiere(bild):
     out = {}
     for name, b, opt in (
-        ("png8", bild.quantize(palette=PALETTE, dither=Image.Dither.NONE), {"format": "PNG"}),
+        ("png8", quantisiere(bild), {"format": "PNG"}),
         ("webp", bild, {"format": "WEBP", "lossless": True}),
         ("webp80", bild, {"format": "WEBP", "quality": 80}),
     ):

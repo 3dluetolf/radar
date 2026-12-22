@@ -24,7 +24,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get install -y libcairo2 >/dev/null
-          pip install -q "pmtiles==3.*" "mapbox-vector-tile==2.*" cairocffi pillow
+          pip install -q "pmtiles==3.*" "mapbox-vector-tile==2.*" cairocffi pillow numpy
           gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --output pm.tgz
           tar xzf pm.tgz pmtiles
       - name: Auszug holen und Karte rechnen
