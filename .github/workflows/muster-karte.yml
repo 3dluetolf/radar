@@ -1,0 +1,71 @@
+# MUSTER (RADAR-KARTE-01). Nur im Zweig muster/radar-karte-01. Keine Secrets, kein Upload
+# auf einen Webserver, keine Verbindung zu METANET. Das Ergebnis wird in denselben Zweig geschrieben.
+name: Muster Hintergrundkarte
+
+on:
+  push:
+    branches: [muster/radar-karte-01]
+    paths: ["muster-karte/*.py", ".github/workflows/muster-karte.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  rechnen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Werkzeuge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y libcairo2 >/dev/null
+          pip install -q "pmtiles==3.*" "mapbox-vector-tile==2.*" cairocffi pillow
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --output pm.tgz
+          tar xzf pm.tgz pmtiles
+      - name: Auszug holen und Karte rechnen
+        run: |
+          cd muster-karte
+          mkdir -p ergebnis
+          {
+            set -e
+            ../pmtiles version
+            for i in 0 1 2 3 4 5 6 7; do
+              d=$(date -u -d "-$i day" +%Y%m%d)
+              if curl -sfI "https://build.protomaps.com/$d.pmtiles" >/dev/null; then break; fi
+              d=""
+            done
+            test -n "$d"
+            echo "Ausgabe: https://build.protomaps.com/$d.pmtiles"
+            ../pmtiles extract "https://build.protomaps.com/$d.pmtiles" ../radar.pmtiles \
+              --bbox=2.6,43.6,12.5,49.5 --maxzoom=12
+            ../pmtiles show ../radar.pmtiles > ergebnis/auszug.txt
+            ../pmtiles show ../radar.pmtiles --metadata > ergebnis/auszug-metadaten.json
+            python3 rendern.py ../radar.pmtiles
+          } 2>&1 | tail -c 20000 > ergebnis/lauf.log
+          exit ${PIPESTATUS[0]}
+      - name: Lizenzstellen am Original festhalten
+        if: always()
+        run: |
+          cd muster-karte
+          mkdir -p ergebnis
+          : > ergebnis/lizenz-fundstellen.txt
+          for u in https://docs.protomaps.com/basemaps/downloads https://www.openstreetmap.org/copyright; do
+            echo "== $u ($(date -u +%FT%TZ))" >> ergebnis/lizenz-fundstellen.txt
+            curl -sfL "$u" | sed 's/<\/\(p\|li\|h[1-6]\)>/\n/g; s/<[^>]*>//g' \
+              | grep -iE 'attribut|ODbL|Open Database|licen' | sed 's/^ *//' | head -15 | cut -c1-300 \
+              >> ergebnis/lizenz-fundstellen.txt || echo "nicht abrufbar" >> ergebnis/lizenz-fundstellen.txt
+          done
+      - name: Ergebnis in den Zweig schreiben
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add muster-karte/ergebnis
+          git commit -m "Muster Hintergrundkarte: Ergebnis Lauf ${{ github.run_number }} (${{ job.status }})" || exit 0
+          git pull --rebase
+          git push
