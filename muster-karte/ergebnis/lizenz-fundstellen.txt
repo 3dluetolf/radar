@@ -1,0 +1,20 @@
+== https://docs.protomaps.com/basemaps/downloads (2026-12-22T15:32:42Z)
+The Protomaps Basemap is a general purpose vector base map - city labels, roads, water features and other essential location context derived from OpenStreetMap. It&#39;s available as a single PMTiles archive, distributed as an Open Database License Produced Work (OpenStreetMap attribution required)
+PagerPrevious pageServerNext pageBasemap LayersAn open source mapping system released under the BSD and ODbL licenses.
+window.__VP_HASH_MAP__=JSON.parse("{\"basemaps_build.md\":\"B-caV0L6\",\"basemaps_downloads.md\":\"72IPVTGm\",\"basemaps_flavors.md\":\"AjjY89HO\",\"basemaps_layers.md\":\"z5mFpmjX\",\"basemaps_layers_v2.md\":\"BlVtMX8q\",\"basemaps_leaflet.md\":\"BfAiVE1U\",\"basemaps_localization.md\":\"D4AHUvIz\"
+== https://www.openstreetmap.org/copyright (2026-12-22T15:32:42Z)
+Copyright and License | OpenStreetMap
+Copyright and License
+OpenStreetMap licensing
+OpenStreetMap is open data, licensed under the
+Open Data Commons Open Database License (ODbL) by the OpenStreetMap Foundation (OSMF). In summary:
+may distribute the result only under the same license. The
+Our documentation is licensed under the Creative Commons Attribution-ShareAlike 2.0 license (CC BY-SA 2.0).
+Read more about using our data at the OSMF Licence page.
+Provide credit to OpenStreetMap by displaying our attribution notice.
+Make clear that the data is available under the Open Database License.
+For the attribution notice, we have different requirements on how this should be displayed, depending on how you are using our data.
+For example, different rules apply on how to show the attribution notice depending on whether you have
+More details can be found in the attribution guidelines section of the licensing requirements.
+Database License, you may link to this copyright page.
+data form, please name and link directly to the license(s). In media
