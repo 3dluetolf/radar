@@ -27,7 +27,7 @@ ANSICHTEN = {
 
 FARBE = {                                    # eigener Stil, bewusst zurueckhaltend
     "wasser": "#ccd8df", "ufer": "#b6c8d3", "land": "#f6f5f1",
-    "wald": "#e4ead9", "siedlung": "#e9e6e1", "gletscher": "#fdfeff",
+    "wald": "#e4ead9", "siedlung": "#e9e6e1", "gletscher": "#fafcff",
     "strasse_fein": "#dcd8d1", "rand": "#d5d0c7", "strasse": "#ffffff",
     "bahn": "#d6d3cf", "grenze_land": "#a39dab", "grenze_kanton": "#c2bdc8",
 }
@@ -204,10 +204,34 @@ def zeichne(e, z, ratio, i, j):
     return Image.frombuffer("RGBA", (groesse, groesse), bytes(fl.get_data()), "raw", "BGRA", 0, 1).convert("RGB")
 
 
+def feste_palette():
+    """Eine einzige Palette fuer alle Kacheln. Sonst faerbt jede Kachel das Land leicht anders."""
+    basis = [tuple(int(h[i:i + 2], 16) for i in (1, 3, 5)) for h in FARBE.values()]
+    farben = list(basis)
+    paare = [("land", n) for n in FARBE if n != "land"]
+    paare += [("wald", n) for n in ("wasser", "strasse", "rand", "strasse_fein", "grenze_land",
+                                    "grenze_kanton", "gletscher", "siedlung", "ufer")]
+    paare += [("siedlung", n) for n in ("strasse", "rand", "wasser")]
+    paare += [("wasser", "grenze_land"), ("wasser", "strasse"), ("gletscher", "grenze_land")]
+    namen = list(FARBE)
+    for anteil in (0.5, 0.25, 0.75):
+        for a, b in paare:
+            x, y = basis[namen.index(a)], basis[namen.index(b)]
+            m = tuple(round(x[k] + (y[k] - x[k]) * anteil) for k in range(3))
+            if len(farben) < 128 and all(max(abs(m[k] - f[k]) for k in range(3)) >= 5 for f in farben):
+                farben.append(m)
+    bild = Image.new("P", (1, 1))
+    bild.putpalette([v for f in farben for v in f])
+    return bild
+
+
+PALETTE = feste_palette()
+
+
 def kodiere(bild):
     out = {}
     for name, b, opt in (
-        ("png8", bild.quantize(64, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE), {"format": "PNG"}),
+        ("png8", bild.quantize(palette=PALETTE, dither=Image.Dither.NONE), {"format": "PNG"}),
         ("webp", bild, {"format": "WEBP", "lossless": True}),
         ("webp80", bild, {"format": "WEBP", "quality": 80}),
     ):
